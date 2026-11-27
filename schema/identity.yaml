@@ -1,0 +1,84 @@
+# Identity configuration.
+#
+#   mint: global   a strong identifier. Two documents stating the same value
+#                  mint the same URI, so the two mentions simply are one node.
+#                  Nothing to link — identity is settled before the store is
+#                  ever consulted.
+#
+#   mint: local    weaker evidence. The node gets a URI scoped to its contract,
+#                  and the same key is looked up in the store; a single match
+#                  yields owl:sameAs. More than one match yields nothing at all
+#                  and is reported for review — merging two companies on
+#                  ambiguous evidence is far worse than leaving them apart.
+#
+# Keys are ordered, strongest first. The first key whose parts all resolve wins.
+# A key part is a CURIE or a path of CURIEs followed from the node, e.g.
+# cg:hasObligor/cg:roleLabel.
+#
+# `of` is what the key compares on. `label` is optional and says which of those
+# properties name the URI, for the case where a property is good evidence but bad
+# in a URI — an address corroborates a company but has no business in its name.
+# Without `label`, all of `of` names the URI.
+#
+# scope decides one thing only: whether this class denotes something outside a
+# single document, and is therefore a candidate for linking. Roles, signatures
+# and representations are document-local by definition, so linking them would be
+# a category error.
+
+
+base: "https://example.org/contractgraph/data/"
+
+prefixes:
+  cg:   "http://example.org/contractgraph#"
+  cgv:  "http://example.org/contractgraph/vocab#"
+  owl:  "http://www.w3.org/2002/07/owl#"
+
+root: cg:Contract
+
+identity:
+  - class: cg:Contract
+    scope: shared
+    keys:
+      - {name: ref,    of: [cg:contractNumber], mint: global}
+      - {name: title,  of: [cg:contractTitle],  mint: local}
+
+  - class: cg:LegalEntity
+    uri_segment: agent
+    scope: shared
+    keys:
+      - {name: reg,       of: [cg:registrationNumber],               mint: global}
+      - {name: tax,       of: [cg:taxIdentifier],                    mint: global}
+      - {name: name_addr, of: [cg:legalName, cg:registeredAddress],  label: [cg:legalName], mint: local}
+      - {name: name,      of: [cg:legalName],                        mint: local}
+
+  - class: cg:NaturalPerson
+    uri_segment: agent
+    scope: document
+    keys:
+      - {name: name, of: [cg:legalName], mint: local}
+
+  - class: cg:Agent
+    uri_segment: agent
+    scope: document
+    keys:
+      - {name: name, of: [cg:legalName], mint: local}
+
+  - class: cg:PartyRole
+    scope: document
+    keys:
+      - {name: label, of: [cg:roleLabel], mint: local}
+
+  - class: cg:Obligation
+    scope: document
+    keys:
+      - {name: kind_obligor, of: [cg:obligationKind, cg:hasObligor/cg:roleLabel], mint: local}
+
+  - class: cg:Signature
+    scope: document
+    keys:
+      - {name: signer, of: [cg:signedBy/cg:legalName, cg:signedOnDate], mint: local}
+
+  - class: cg:Representation
+    scope: document
+    keys:
+      - {name: person, of: [cg:performedBy/cg:legalName], mint: local}

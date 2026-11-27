@@ -1,0 +1,69 @@
+# Ground truth for 03_amendment_02_to_msa.pdf
+#
+# The recitals restate both registration numbers. Identity is therefore settled
+# by minting, and no owl:sameAs should be produced at all — this document is the
+# control for the claim that a strong identifier bypasses the linking step.
+
+document: amendment_02_to_msa
+type: Amendment
+contract_number: "NW-MSA-2026-0148-A02"
+title: "Amendment No. 2"
+amends: "NW-MSA-2026-0148"
+effective_date: 2026-07-01
+
+agents:
+  northwind_logistics_group_gmbh:
+    type: LegalEntity
+    legal_name: "Northwind Logistics Group GmbH"
+    registered_address: "Speicherstadt 14, 20457 Hamburg, Germany"
+    registration_number: "HRB 214887"
+  brightpath_analytics_ltd:
+    type: LegalEntity
+    legal_name: "Brightpath Analytics Ltd."
+    registered_address: "12 Harcourt Street, Dublin 2, Ireland"
+    registration_number: "IE 645912"
+  katrin_vogel:
+    type: NaturalPerson
+    legal_name: "Katrin Vogel"
+  elena_marsh:
+    type: NaturalPerson
+    legal_name: "Dr. Elena Marsh"
+
+parties:
+  - role: customer
+    role_label: "Customer"
+    agent: northwind_logistics_group_gmbh
+    represented_by: {person: katrin_vogel, capacity: "Managing Director"}
+  - role: supplier
+    role_label: "Supplier"
+    agent: brightpath_analytics_ltd
+    represented_by: {person: elena_marsh, capacity: "Chief Executive Officer"}
+
+obligations:
+  - id: raised_charges_ceiling
+    kind: Payment
+    obligor: customer
+    obligee: supplier
+    summary: "The ceiling on aggregate charges is raised, replacing clause 5.2 of the principal agreement."
+    consideration: {kind: Cap, amount: 1100000, currency: EUR, vat: Net}
+  - id: annual_review
+    kind: Reporting
+    obligor: supplier
+    obligee: customer
+    summary: "Deliver a consolidated annual review within twenty business days of each anniversary."
+
+signatures:
+  - {by: katrin_vogel, on_behalf_of: customer, date: 2026-06-26, place: "Hamburg"}
+  - {by: elena_marsh, on_behalf_of: supplier, date: 2026-06-26, place: "Dublin"}
+
+# Note the amended term end, 14 January 2030, is a statement about the principal
+# agreement rather than about this document, and belongs to the obligation text.
+amended_term_end: 2030-01-14
+
+expected_identity:
+  global: [northwind_logistics_group_gmbh, brightpath_analytics_ltd]
+  # Deliberately empty. Both companies mint straight onto the URIs document 1
+  # created; asserting sameAs between a node and itself would be noise.
+  same_as: []
+  must_not_link: []
+  reaches: ["01:contract"]

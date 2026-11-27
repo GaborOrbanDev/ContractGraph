@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ContractGraph</title>
+<style>
+  :root {
+    --bg: #fbfaf8; --panel: #fff; --ink: #1c1a17; --muted: #6b655c;
+    --line: #e3ded5; --accent: #7a5c2e; --ok: #2f6b46; --warn: #8a5a12; --bad: #96331f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#161513; --panel:#1e1d1a; --ink:#eceae5; --muted:#9b948a;
+            --line:#312e29; --accent:#c9a25f; --ok:#6fbf8f; --warn:#d9a441; --bad:#e0745a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink); font:15px/1.55 ui-sans-serif,system-ui,-apple-system,Segoe UI,Roboto,sans-serif; }
+  main { max-width: 940px; margin: 0 auto; padding: 32px 20px 80px; }
+  header { display:flex; align-items:baseline; gap:16px; flex-wrap:wrap; margin-bottom:28px; }
+  h1 { font-size:22px; margin:0; letter-spacing:-.01em; }
+  h2 { font-size:14px; text-transform:uppercase; letter-spacing:.08em; color:var(--muted); margin:34px 0 12px; font-weight:600; }
+  header nav { margin-left:auto; display:flex; gap:14px; font-size:13px; }
+  a { color:var(--accent); }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:16px; }
+  #drop { border:2px dashed var(--line); border-radius:12px; padding:44px 20px; text-align:center;
+          color:var(--muted); cursor:pointer; transition:.15s; background:var(--panel); }
+  #drop.over { border-color:var(--accent); color:var(--ink); }
+  #drop strong { color:var(--ink); display:block; font-size:16px; margin-bottom:4px; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th { text-align:left; font-weight:600; color:var(--muted); font-size:12px; text-transform:uppercase;
+       letter-spacing:.05em; padding:0 10px 8px 0; }
+  td { padding:7px 10px 7px 0; border-top:1px solid var(--line); vertical-align:top; }
+  code, .uri { font:12.5px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace; color:var(--muted); word-break:break-all; }
+  .tag { font-size:11px; padding:2px 7px; border-radius:99px; border:1px solid var(--line); color:var(--muted); }
+  .running { color:var(--warn); } .done { color:var(--ok); } .failed { color:var(--bad); }
+  .empty { color:var(--muted); font-size:13.5px; padding:6px 0; }
+  .links { margin-top:6px; }
+  .links div { font-size:12.5px; color:var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>ContractGraph</h1>
+    <nav>
+      <a href="http://localhost:7200" target="_blank">GraphDB</a>
+      <a href="http://localhost:6006" target="_blank">Phoenix</a>
+      <a href="/docs" target="_blank">API</a>
+    </nav>
+  </header>
+
+  <div id="drop">
+    <strong>Drop a contract PDF here</strong>
+    one at a time — each extraction links against what the previous ones left behind
+    <input type="file" id="file" accept="application/pdf" hidden>
+  </div>
+
+  <h2>Runs</h2>
+  <div id="jobs" class="panel"><div class="empty">Nothing yet.</div></div>
+
+  <h2>Documents</h2>
+  <div id="documents" class="panel"><div class="empty">Nothing loaded.</div></div>
+
+  <h2>Identity</h2>
+  <div id="entities" class="panel"><div class="empty">Nothing loaded.</div></div>
+
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? "").replace(/[&<>]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));
+const short = (uri) => String(uri).split("/data/").pop();
+
+const drop = $("drop"), picker = $("file");
+drop.onclick = () => picker.click();
+picker.onchange = () => picker.files[0] && upload(picker.files[0]);
+["dragenter","dragover"].forEach(e => drop.addEventListener(e, ev => {
+  ev.preventDefault(); drop.classList.add("over");
+}));
+["dragleave","drop"].forEach(e => drop.addEventListener(e, ev => {
+  ev.preventDefault(); drop.classList.remove("over");
+}));
+drop.addEventListener("drop", ev => {
+  const file = ev.dataTransfer.files[0];
+  if (file) upload(file);
+});
+
+async function upload(file) {
+  const body = new FormData();
+  body.append("file", file);
+  const response = await fetch("/documents", { method: "POST", body });
+  if (!response.ok) {
+    const detail = await response.json().catch(() => ({}));
+    $("jobs").innerHTML = `<div class="empty failed">${esc(detail.detail || response.statusText)}</div>`;
+    return;
+  }
+  poll();
+}
+
+function jobRow(job) {
+  const result = job.result;
+  let detail = esc(job.detail);
+  if (job.status === "failed") detail = esc(job.error);
+  if (result) {
+    detail = `${result.triples} triples, ${result.minted} URIs minted, ` +
+             `${result.links.length} linked` +
+             (result.ambiguous.length ? `, ${result.ambiguous.length} ambiguous` : "");
+  }
+  const links = result ? `<div class="links">
+      <div class="uri">${esc(short(result.contract_uri))}</div>
+      ${result.links.map(([from, to, key]) =>
+        `<div>sameAs on <code>${esc(key)}</code>: ${esc(short(from))} &rarr; ${esc(short(to))}</div>`).join("")}
+      ${result.ambiguous.map(([node, key]) =>
+        `<div class="warn">ambiguous on <code>${esc(key)}</code>: ${esc(short(node))} — no link asserted</div>`).join("")}
+      ${result.summary ? `<div>${esc(result.summary)}</div>` : ""}
+    </div>` : "";
+  return `<tr>
+    <td>${esc(job.name)}</td>
+    <td><span class="tag ${job.status}">${esc(job.status)}</span></td>
+    <td>${detail}${links}</td>
+  </tr>`;
+}
+
+async function poll() {
+  const jobs = await fetch("/jobs").then(r => r.json());
+  $("jobs").innerHTML = jobs.length
+    ? `<table><tr><th>Document</th><th>Status</th><th>Outcome</th></tr>${jobs.map(jobRow).join("")}</table>`
+    : `<div class="empty">Nothing yet.</div>`;
+  if (jobs.some(j => j.status === "queued" || j.status === "running")) {
+    setTimeout(poll, 2000);
+  } else {
+    refresh();
+  }
+}
+
+async function refresh() {
+  const documents = await fetch("/documents").then(r => r.json());
+  $("documents").innerHTML = documents.length
+    ? `<table><tr><th>Type</th><th>Reference</th><th>Title</th><th>Triples</th></tr>` +
+      documents.map(d => `<tr><td>${esc(d.document_type)}</td>
+        <td><code>${esc(d.contract_number ?? "—")}</code></td>
+        <td>${esc(d.title ?? "—")}</td><td>${d.triples}</td></tr>`).join("") + `</table>`
+    : `<div class="empty">Nothing loaded.</div>`;
+
+  const entities = await fetch("/entities").then(r => r.json());
+  $("entities").innerHTML = entities.length
+    ? `<table><tr><th>Company</th><th>Identity</th><th>Documents</th></tr>` +
+      entities.map(e => `<tr>
+        <td>${esc(e.name)}</td>
+        <td><div class="uri">${esc(short(e.canonical_uri))}</div>
+            ${e.aliases.map(a => `<div class="uri">&larr; ${esc(short(a))}</div>`).join("")}</td>
+        <td>${e.documents.length}</td></tr>`).join("") + `</table>`
+    : `<div class="empty">Nothing loaded.</div>`;
+}
+
+poll();
+</script>
+</body>
+</html>

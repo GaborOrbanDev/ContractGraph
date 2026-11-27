@@ -1,0 +1,49 @@
+# Queries the application runs against the store.
+#
+# These live with the schema rather than in the code because their content is
+# ontology-specific: they name cg: classes and properties. The application is
+# independent of the schema and needs no rebuild when this file changes.
+#
+# The contract between the two is the set of names under `queries`. Every name
+# listed there must exist, and each must return the columns the application reads
+# — those are noted above each query. A parameter is written ${name}; that
+# sequence cannot occur in SPARQL, so nothing else is touched.
+#
+# Prefixes below are prepended to every query.
+
+prefixes:
+  cg:   "http://example.org/contractgraph#"
+  cgv:  "http://example.org/contractgraph/vocab#"
+  owl:  "http://www.w3.org/2002/07/owl#"
+  onto: "http://www.ontotext.com/explicit"
+
+queries:
+  documents: |
+    SELECT DISTINCT ?g ?contract ?type ?number ?title ?triples WHERE {
+      { SELECT ?g (COUNT(*) AS ?triples) WHERE { GRAPH ?g { ?s ?p ?o } } GROUP BY ?g }
+      GRAPH ?g {
+        VALUES ?type {
+          cg:FrameworkAgreement cg:StandaloneContract cg:CallOff
+          cg:Amendment cg:FulfilmentRecord cg:OtherContract
+        }
+        ?contract a ?type .
+        # The document's own contract is the one nothing in it points at; a
+        # call-off also names the framework it draws on, and that stub is not
+        # this document.
+        FILTER NOT EXISTS { GRAPH ?g { ?other ?link ?contract } }
+        OPTIONAL { ?contract cg:contractNumber ?number }
+        OPTIONAL { ?contract cg:contractTitle ?title }
+      }
+    } ORDER BY ?number
+
+  entities: |
+    SELECT DISTINCT ?entity ?name ?target FROM onto: WHERE {
+      ?entity a cg:LegalEntity ; cg:legalName ?name .
+      OPTIONAL { ?entity owl:sameAs ?target }
+    } ORDER BY ?name ?entity
+
+  entity_documents: |
+    SELECT DISTINCT ?entity ?g WHERE { GRAPH ?g { ?entity a cg:LegalEntity } }
+
+  document_graph: |
+    CONSTRUCT { ?s ?p ?o } WHERE { GRAPH <${graph_uri}> { ?s ?p ?o } }

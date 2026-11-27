@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 430" width="760" height="430" font-family="Helvetica, Arial, sans-serif">
+  <rect width="760" height="430" fill="#ffffff"/>
+  <defs><marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+    <path d="M0,0 L8,4 L0,8 z" fill="#4a7c4a"/></marker></defs>
+
+  <text x="30" y="30" font-size="13" font-weight="bold" fill="#22303d">The four URI shapes</text>
+  <rect x="30" y="42" width="700" height="106" rx="5" fill="#f7f9fb" stroke="#94a5b4"/>
+  <text x="44" y="64" font-size="11" fill="#5a6b7a">the contract, with a number</text>
+  <text x="300" y="64" font-size="11" font-family="monospace" fill="#22303d">contract/ref/{number}</text>
+  <text x="44" y="86" font-size="11" fill="#5a6b7a">the contract, without one</text>
+  <text x="300" y="86" font-size="11" font-family="monospace" fill="#22303d">contract/doc-{file digest}</text>
+  <text x="44" y="108" font-size="11" fill="#5a6b7a">a node with a global key</text>
+  <text x="300" y="108" font-size="11" font-family="monospace" fill="#22303d">{segment}/{key}/{values}</text>
+  <text x="44" y="130" font-size="11" fill="#5a6b7a">anything else</text>
+  <text x="300" y="130" font-size="11" font-family="monospace" fill="#22303d">{contract}/{segment}/{values | content digest}</text>
+
+  <text x="30" y="186" font-size="13" font-weight="bold" fill="#22303d">Connections form a star around the globally identified node</text>
+
+  <rect x="255" y="210" width="260" height="56" rx="5" fill="#e4f0e4" stroke="#4a7c4a" stroke-width="1.8"/>
+  <text x="385" y="231" text-anchor="middle" font-size="11" font-family="monospace" font-weight="bold" fill="#2f5a2f">agent/reg/{registration number}</text>
+  <text x="385" y="249" text-anchor="middle" font-size="10" fill="#2f5a2f">global — any document stating this identifier</text>
+  <text x="385" y="261" text-anchor="middle" font-size="10" fill="#2f5a2f">mints this same node, with nothing to link</text>
+
+  <rect x="20" y="322" width="215" height="48" rx="5" fill="#f7f9fb" stroke="#94a5b4"/>
+  <text x="127" y="341" text-anchor="middle" font-size="10" font-family="monospace" fill="#22303d">{contract A}/agent/{name}</text>
+  <text x="127" y="357" text-anchor="middle" font-size="9.5" font-style="italic" fill="#5a6b7a">a document giving name + address</text>
+
+  <rect x="272" y="322" width="215" height="48" rx="5" fill="#f7f9fb" stroke="#94a5b4"/>
+  <text x="379" y="341" text-anchor="middle" font-size="10" font-family="monospace" fill="#22303d">{contract B}/agent/{name}</text>
+  <text x="379" y="357" text-anchor="middle" font-size="9.5" font-style="italic" fill="#5a6b7a">a later document, via the cluster</text>
+
+  <line x1="150" y1="320" x2="290" y2="270" stroke="#4a7c4a" stroke-width="1.5" marker-end="url(#a2)"/>
+  <line x1="379" y1="320" x2="379" y2="270" stroke="#4a7c4a" stroke-width="1.5" marker-end="url(#a2)"/>
+  <text x="96" y="305" font-size="10" font-style="italic" fill="#4a7c4a">owl:sameAs</text>
+  <text x="388" y="300" font-size="10" font-style="italic" fill="#4a7c4a">owl:sameAs</text>
+
+  <rect x="524" y="322" width="215" height="48" rx="5" fill="#fdecec" stroke="#b03030"/>
+  <text x="631" y="341" text-anchor="middle" font-size="10" font-family="monospace" fill="#7a1f1f">{contract}/agent/{similar name}</text>
+  <text x="631" y="357" text-anchor="middle" font-size="9.5" font-style="italic" fill="#b03030">a look-alike — left unconnected</text>
+  <line x1="560" y1="320" x2="508" y2="274" stroke="#b03030" stroke-width="1.4" stroke-dasharray="4 3"/>
+  <line x1="521" y1="288" x2="537" y2="304" stroke="#b03030" stroke-width="2"/>
+  <line x1="537" y1="288" x2="521" y2="304" stroke="#b03030" stroke-width="2"/>
+
+  <text x="30" y="400" font-size="10.5" font-style="italic" fill="#5a6b7a">Conclusive evidence connects. Inconclusive evidence writes nothing and is reported instead.</text>
+  <text x="30" y="416" font-size="10.5" font-style="italic" fill="#5a6b7a">With sameAs inference on, a wrong connection would merge two companies for every query in the repository.</text>
+</svg>

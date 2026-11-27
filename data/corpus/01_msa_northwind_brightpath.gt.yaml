@@ -1,0 +1,85 @@
+# Ground truth for 01_msa_northwind_brightpath.pdf
+#
+# Slugs, not URIs. The extraction under test carries URIs; a judge is expected to
+# see past that difference, and writing the ground truth in URIs would bake this
+# run's minting scheme into what is supposed to be an independent record of what
+# the document says.
+
+document: msa_northwind_brightpath
+type: FrameworkAgreement
+contract_number: "NW-MSA-2026-0148"
+title: "Master Services Agreement"
+effective_date: 2026-01-15
+term_end: 2029-01-14
+
+agents:
+  northwind_logistics_group_gmbh:
+    type: LegalEntity
+    legal_name: "Northwind Logistics Group GmbH"
+    registered_address: "Speicherstadt 14, 20457 Hamburg, Germany"
+    registration_number: "HRB 214887"
+    tax_identifier: "DE812993457"
+  brightpath_analytics_ltd:
+    type: LegalEntity
+    legal_name: "Brightpath Analytics Ltd."
+    registered_address: "12 Harcourt Street, Dublin 2, Ireland"
+    registration_number: "IE 645912"
+  katrin_vogel:
+    type: NaturalPerson
+    legal_name: "Katrin Vogel"
+  elena_marsh:
+    type: NaturalPerson
+    legal_name: "Dr. Elena Marsh"
+
+parties:
+  - role: customer
+    role_label: "Customer"
+    agent: northwind_logistics_group_gmbh
+    represented_by: {person: katrin_vogel, capacity: "Managing Director"}
+  - role: supplier
+    role_label: "Supplier"
+    agent: brightpath_analytics_ltd
+    represented_by: {person: elena_marsh, capacity: "Chief Executive Officer"}
+
+obligations:
+  - id: payment_of_charges
+    kind: Payment
+    obligor: customer
+    obligee: supplier
+    summary: "Pay the charges set out in each call-off, within 30 days of invoice date."
+    consideration: {kind: Cap, amount: 750000, currency: EUR, vat: Net}
+    deadline: {kind: Relative, offset: 30, unit: Day, anchor: InvoiceEvent}
+  - id: supply_of_services
+    kind: Service
+    obligor: supplier
+    obligee: customer
+    summary: "Perform the analytics services described in each call-off with reasonable skill and care."
+  - id: monthly_reporting
+    kind: Reporting
+    obligor: supplier
+    obligee: customer
+    summary: "Deliver a written monthly report by the tenth business day of each month."
+  - id: confidentiality
+    kind: Confidentiality
+    obligor: supplier
+    obligee: customer
+    summary: "Keep the customer's confidential information secret; survives five years after termination."
+  - id: warranty_of_conformity
+    kind: Warranty
+    obligor: supplier
+    obligee: customer
+    summary: "Deliverables conform to the call-off description for ninety days after acceptance."
+
+signatures:
+  - {by: katrin_vogel, on_behalf_of: customer, date: 2026-01-15, place: "Hamburg"}
+  - {by: elena_marsh, on_behalf_of: supplier, date: 2026-01-15, place: "Dublin"}
+
+# What this document should contribute to the store. See CHAIN.md for the whole
+# picture; these fields are the per-document slice of it.
+expected_identity:
+  # Both companies state a registration number, so both land on a global URI that
+  # any later document stating the same number will land on too.
+  global: [northwind_logistics_group_gmbh, brightpath_analytics_ltd]
+  # Nothing is in the store yet, so nothing can be linked.
+  same_as: []
+  must_not_link: []

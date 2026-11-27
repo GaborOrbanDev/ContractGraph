@@ -1,0 +1,77 @@
+# Ground truth for 02_calloff_route_optimisation.pdf
+#
+# The document names both companies but states no registration number for either.
+# This is the main linking test in the corpus.
+
+document: calloff_route_optimisation
+type: CallOff
+contract_number: "NW-CO-2026-0148-03"
+title: "Call-Off Order"
+calls_off: "NW-MSA-2026-0148"
+effective_date: 2026-03-02
+term_end: 2026-08-31
+
+agents:
+  northwind_logistics_group_gmbh:
+    type: LegalEntity
+    legal_name: "Northwind Logistics Group GmbH"
+    registered_address: "Speicherstadt 14, 20457 Hamburg, Germany"
+  brightpath_analytics_ltd:
+    type: LegalEntity
+    legal_name: "Brightpath Analytics Ltd."
+    registered_address: "12 Harcourt Street, Dublin 2, Ireland"
+  tomas_berg:
+    type: NaturalPerson
+    legal_name: "Tomas Berg"
+  aoife_nolan:
+    type: NaturalPerson
+    legal_name: "Aoife Nolan"
+
+parties:
+  - role: customer
+    role_label: "Customer"
+    agent: northwind_logistics_group_gmbh
+    represented_by: {person: tomas_berg, capacity: "Head of Operations"}
+  - role: supplier
+    role_label: "Supplier"
+    agent: brightpath_analytics_ltd
+    represented_by: {person: aoife_nolan, capacity: "Delivery Director"}
+
+obligations:
+  - id: delivery_of_model
+    kind: Delivery
+    obligor: supplier
+    obligee: customer
+    summary: "Deliver the calibrated optimisation model, source code, validation report and handover note."
+    deadline: {kind: Absolute, date: 2026-06-30}
+  - id: payment_of_fee
+    kind: Payment
+    obligor: customer
+    obligee: supplier
+    summary: "Pay the fixed fee in three instalments, each within 30 days of invoice date."
+    consideration: {kind: Fixed, amount: 96000, currency: EUR, vat: Net}
+    deadline: {kind: Relative, offset: 30, unit: Day, anchor: InvoiceEvent}
+  - id: grant_of_system_access
+    kind: Other
+    obligor: customer
+    obligee: supplier
+    summary: "Grant read access to the transport management system and nominate a point of contact."
+
+signatures:
+  - {by: tomas_berg, on_behalf_of: customer, date: 2026-03-02, place: "Hamburg"}
+  - {by: aoife_nolan, on_behalf_of: supplier, date: 2026-03-02, place: "Dublin"}
+
+expected_identity:
+  # No registration number anywhere in this document, so neither company can be
+  # minted globally.
+  global: []
+  # Both must be recognised as the companies document 1 already put in the store,
+  # on the strength of matching name and registered address.
+  same_as:
+    - {entity: northwind_logistics_group_gmbh, with: "01:northwind_logistics_group_gmbh", on: name_addr}
+    - {entity: brightpath_analytics_ltd, with: "01:brightpath_analytics_ltd", on: name_addr}
+  must_not_link: []
+  # cg:callsOff should reach document 1's contract node, and does so without any
+  # linking at all: both documents state the same contract number, so both mint
+  # the same contract URI.
+  reaches: ["01:contract"]

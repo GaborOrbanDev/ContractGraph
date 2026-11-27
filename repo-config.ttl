@@ -1,0 +1,52 @@
+# Repository configuration for the ContractGraph store.
+#
+# Two settings carry the design decisions we made, the rest are defaults:
+#
+#   ruleset          Must not be empty. GraphDB's owl:sameAs handling is disabled
+#                    for the empty ruleset, and sameAs is the whole point of the
+#                    linking step. rdfsplus-optimized is the cheapest ruleset that
+#                    still gives it; owl-horst-optimized adds more inference at a
+#                    noticeable cost.
+#
+#   disable-sameAs   "false", so equivalent entities are collapsed at query time.
+#                    Set it to "true" temporarily if you need to see the raw,
+#                    unexpanded links while debugging the linking step — the same
+#                    effect you get per-query with FROM onto:explicit.
+#
+#   enable-context-index  We store one named graph per document, so queries that
+#                    filter by GRAPH are common enough to index for.
+
+@prefix rdfs:    <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix rep:     <http://www.openrdf.org/config/repository#> .
+@prefix sr:      <http://www.openrdf.org/config/repository/sail#> .
+@prefix sail:    <http://www.openrdf.org/config/sail#> .
+@prefix graphdb: <http://www.ontotext.com/config/graphdb#> .
+
+[] a rep:Repository ;
+    rep:repositoryID "contractgraph" ;
+    rdfs:label "ContractGraph extraction store" ;
+    rep:repositoryImpl [
+        rep:repositoryType "graphdb:SailRepository" ;
+        sr:sailImpl [
+            sail:sailType "graphdb:Sail" ;
+
+            graphdb:ruleset              "rdfsplus-optimized" ;
+            graphdb:disable-sameAs       "false" ;
+            graphdb:check-for-inconsistencies "false" ;
+
+            graphdb:base-URL             "https://example.org/contractgraph/data/" ;
+            graphdb:defaultNS            "" ;
+
+            graphdb:enable-context-index "true" ;
+            graphdb:enablePredicateList  "true" ;
+            graphdb:enable-literal-index "true" ;
+
+            graphdb:entity-id-size       "32" ;
+            graphdb:entity-index-size    "10000000" ;
+
+            graphdb:query-timeout        "0" ;
+            graphdb:query-limit-results  "0" ;
+            graphdb:throw-QueryEvaluationException-on-timeout "false" ;
+            graphdb:read-only            "false" ;
+        ]
+    ] .

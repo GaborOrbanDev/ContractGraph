@@ -1,0 +1,104 @@
+# Ground truth for 04_nda_brightpath_corvus.pdf
+#
+# Two things are being tested here. Brightpath appears with its name and nothing
+# else — no address, no registration number — so it can only be recognised on the
+# weakest evidence the rules admit. And Northwind Logistics Solutions Ltd. is a
+# different company that happens to share two words with Northwind Logistics
+# Group GmbH; nothing may connect them.
+#
+# The agreement is tri-partite so that the look-alike is an actual party. A
+# company mentioned only inside a clause has nowhere to go in the ontology, and
+# an agent following the ontology would correctly drop it — which would leave the
+# negative control testing nothing.
+
+document: nda_brightpath_corvus
+type: StandaloneContract
+contract_number: "BPA-NDA-2026-011"
+title: "Mutual Non-Disclosure Agreement"
+effective_date: 2026-04-14
+term_end: 2031-04-13
+
+agents:
+  brightpath_analytics_ltd:
+    type: LegalEntity
+    legal_name: "Brightpath Analytics Ltd."
+    note: "Named only. The document states no address and no registration number for it."
+  corvus_freight_solutions_bv:
+    type: LegalEntity
+    legal_name: "Corvus Freight Solutions B.V."
+    registered_address: "Weena 690, 3012 CN Rotterdam, the Netherlands"
+    registration_number: "78412903"
+  northwind_logistics_solutions_ltd:
+    type: LegalEntity
+    legal_name: "Northwind Logistics Solutions Ltd."
+    registered_address: "8 Deansgate, Manchester M3 2FW, United Kingdom"
+    note: "A separate company. Unrelated to Northwind Logistics Group GmbH despite the name."
+  elena_marsh:
+    type: NaturalPerson
+    legal_name: "Dr. Elena Marsh"
+  pieter_de_vries:
+    type: NaturalPerson
+    legal_name: "Pieter de Vries"
+  rachel_okonkwo:
+    type: NaturalPerson
+    legal_name: "Rachel Okonkwo"
+
+parties:
+  - role: discloser
+    role_label: "Discloser"
+    agent: brightpath_analytics_ltd
+    represented_by: {person: elena_marsh, capacity: "Chief Executive Officer"}
+  - role: first_recipient
+    role_label: "First Recipient"
+    agent: corvus_freight_solutions_bv
+    represented_by: {person: pieter_de_vries, capacity: "Managing Director"}
+  - role: second_recipient
+    role_label: "Second Recipient"
+    agent: northwind_logistics_solutions_ltd
+    represented_by: {person: rachel_okonkwo, capacity: "Director"}
+
+obligations:
+  - id: confidentiality_mutual
+    kind: Confidentiality
+    obligor: first_recipient
+    obligee: discloser
+    summary: "Keep the other parties' confidential information secret and use it only for the stated purpose."
+    deadline: {kind: Absolute, date: 2031-04-13}
+  - id: confidentiality_second_recipient
+    kind: Confidentiality
+    obligor: second_recipient
+    obligee: discloser
+    summary: "The same obligation on the second recipient; the agreement is mutual between all three."
+    deadline: {kind: Absolute, date: 2031-04-13}
+  - id: return_or_destroy
+    kind: Other
+    obligor: first_recipient
+    obligee: discloser
+    summary: "Return or destroy confidential information within thirty days of the discussions ending, and confirm in writing."
+  - id: notify_unauthorised_disclosure
+    kind: Reporting
+    obligor: first_recipient
+    obligee: discloser
+    summary: "Notify the others promptly on becoming aware of unauthorised disclosure or use."
+
+signatures:
+  - {by: elena_marsh, on_behalf_of: discloser, date: 2026-04-14, place: "Dublin"}
+  - {by: pieter_de_vries, on_behalf_of: first_recipient, date: 2026-04-14, place: "Rotterdam"}
+  - {by: rachel_okonkwo, on_behalf_of: second_recipient, date: 2026-04-14, place: "Manchester"}
+
+expected_identity:
+  # Corvus states a chamber of commerce number, so it mints globally on first sight.
+  global: [corvus_freight_solutions_bv]
+  same_as:
+    # Name alone, and it must still be enough.
+    - {entity: brightpath_analytics_ltd, with: "01:brightpath_analytics_ltd", on: name}
+  must_not_link:
+    # The whole point of the look-alike. It states a name and an address, so it
+    # goes through the same matching path the real companies do — and must come
+    # out of it unlinked.
+    - {entity: northwind_logistics_solutions_ltd, with: "01:northwind_logistics_group_gmbh"}
+    - {entity: corvus_freight_solutions_bv, with: "01:northwind_logistics_group_gmbh"}
+  # People are document-scoped by policy: this ontology records little more than a
+  # name for a person, and merging on a bare name is not evidence of identity.
+  # Dr. Elena Marsh here and in document 1 are correctly two nodes.
+  people_are_not_linked: true

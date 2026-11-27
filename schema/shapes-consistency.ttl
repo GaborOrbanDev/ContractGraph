@@ -1,0 +1,665 @@
+###############################################################################
+#  ContractGraph — CONSISTENCY shapes
+#
+#  Stage 1 of a two-stage validation pipeline. This graph asks one question:
+#  "is what the agent wrote well-formed and internally non-contradictory?"
+#  It never asks whether anything is missing — that is stage 2.
+#
+#  -------------------------------------------------------------------------
+#  WHAT BELONGS HERE
+#  -------------------------------------------------------------------------
+#  - datatypes, node kinds, value ranges
+#  - membership of a controlled vocabulary
+#  - maximum cardinalities (a functional property asserted twice)
+#  - forbidden combinations (a formula price that also carries an amount)
+#  - relations that contradict each other (obligor identical to obligee)
+#
+#  What does NOT belong here: any sh:minCount, any "expected but absent".
+#  A graph can be perfectly consistent and almost empty.
+#
+#  -------------------------------------------------------------------------
+#  SEVERITY — encodes what the agent must DO, not legal importance
+#  -------------------------------------------------------------------------
+#  sh:Violation  A defect in the agent's own output. Fix it now, before
+#                reading further. It cannot be explained by the source
+#                document being silent.
+#  sh:Warning    Well-formed but suspicious. Re-read the clause and confirm;
+#                if the document really says this, leave it and note why.
+#  sh:Info       Worth recording in the run report. No action.
+#
+###############################################################################
+
+@prefix cg:    <http://example.org/contractgraph#> .
+@prefix cgv:   <http://example.org/contractgraph/vocab#> .
+@prefix cgs:   <http://example.org/contractgraph/shapes#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+
+cgs:ConsistencyShapes
+    a rdfs:Resource ;
+    rdfs:label "ContractGraph consistency shapes"@en ;
+    rdfs:comment "Stage 1: value validity and internal contradiction. Run before the completeness shapes."@en .
+
+
+#################################################################
+#  1. Document layer
+#################################################################
+
+cgs:ContractConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:Contract ;
+
+    sh:property [
+        sh:path rdf:type ;
+        sh:qualifiedValueShape [
+            sh:in ( cg:FrameworkAgreement cg:StandaloneContract cg:CallOff
+                    cg:Amendment cg:FulfilmentRecord cg:OtherContract ) ] ;
+        sh:qualifiedMaxCount 1 ;
+        sh:message "A contract carries more than one document subtype. The subtypes are mutually exclusive; choose the single best fit, or cg:OtherContract if none fits." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:contractNumber ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:message "cg:contractNumber must be a single string, copied verbatim from the document." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:contractTitle ;
+        sh:datatype xsd:string ;
+        sh:message "cg:contractTitle must be a string." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasParty ;
+        sh:class cg:PartyRole ;
+        sh:nodeKind sh:IRI ;
+        sh:message "cg:hasParty must point at a named cg:PartyRole, never at an agent and never at a blank node. Obligations reference roles, so roles need stable names." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasObligation ;
+        sh:class cg:Obligation ;
+        sh:nodeKind sh:IRI ;
+        sh:message "cg:hasObligation must point at a named cg:Obligation." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasSignature ;
+        sh:class cg:Signature ;
+        sh:nodeKind sh:IRI ;
+        sh:message "cg:hasSignature must point at a named cg:Signature." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasEffectiveDate ;
+        sh:class cg:TimePoint ;
+        sh:maxCount 1 ;
+        sh:message "cg:hasEffectiveDate takes a single cg:TimePoint." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasTermEnd ;
+        sh:class cg:TimePoint ;
+        sh:maxCount 1 ;
+        sh:message "cg:hasTermEnd takes a single cg:TimePoint." ;
+        sh:severity sh:Violation ;
+    ] .
+
+
+# --- document-to-document links -----------------------------------------
+
+cgs:CallOffLinkConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:CallOff ;
+    sh:property [
+        sh:path cg:callsOff ;
+        sh:maxCount 1 ;
+        sh:message "A call-off draws on exactly one framework agreement; cg:callsOff cannot be asserted more than once." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:RelationDomainConsistency
+    a sh:NodeShape ;
+    sh:targetObjectsOf cg:relatesTo ;
+    sh:class cg:Contract ;
+    sh:message "cg:relatesTo and its subproperties may only link one contractual document to another." ;
+    sh:severity sh:Violation .
+
+
+#################################################################
+#  2. Party layer
+#################################################################
+
+cgs:AgentConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:Agent ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path rdf:type ;
+        sh:qualifiedValueShape [ sh:in ( cg:LegalEntity cg:NaturalPerson ) ] ;
+        sh:qualifiedMaxCount 1 ;
+        sh:message "An agent cannot be both a legal entity and a natural person." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:legalName ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:minLength 2 ;
+        sh:message "cg:legalName must be a single non-trivial string, verbatim from the document." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:taxIdentifier ;
+        sh:datatype xsd:string ;
+        sh:message "cg:taxIdentifier must be a string, copied verbatim without reformatting." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:registrationNumber ;
+        sh:datatype xsd:string ;
+        sh:message "cg:registrationNumber must be a string, copied verbatim without reformatting." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:NaturalPersonRegistrationCheck
+    a sh:NodeShape ;
+    sh:targetClass cg:NaturalPerson ;
+    sh:property [
+        sh:path cg:registrationNumber ;
+        sh:maxCount 0 ;
+        sh:message "A natural person carries a company registration number. Check whether this party is in fact a legal entity, or whether the identifier belongs to a different party in the preamble." ;
+        sh:severity sh:Warning ;
+    ] .
+
+cgs:PartyRoleConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:PartyRole ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path cg:isPlayedBy ;
+        sh:class cg:Agent ;
+        sh:nodeKind sh:IRI ;
+        sh:maxCount 1 ;
+        sh:message "A role is played by exactly one named agent. If the document names co-parties on the same side, create one role per agent." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:roleLabel ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:message "More than one cg:roleLabel on a role. Keep the defined term the document uses in its clauses; drop incidental synonyms." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasRepresentation ;
+        sh:class cg:Representation ;
+        sh:nodeKind sh:IRI ;
+        sh:message "cg:hasRepresentation must point at a named cg:Representation." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:RepresentationConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:Representation ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path cg:performedBy ;
+        sh:class cg:NaturalPerson ;
+        sh:maxCount 1 ;
+        sh:message "A representation is performed by exactly one natural person. An organisation cannot be the performer." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:capacity ;
+        sh:datatype xsd:string ;
+        sh:message "cg:capacity must be a string, verbatim from the document." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:SignatureConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:Signature ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path cg:signedBy ;
+        sh:class cg:NaturalPerson ;
+        sh:maxCount 1 ;
+        sh:message "A signature is made by exactly one natural person. Two signatories means two cg:Signature nodes." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:signsOnBehalfOf ;
+        sh:class cg:PartyRole ;
+        sh:maxCount 1 ;
+        sh:message "cg:signsOnBehalfOf points at exactly one party role." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:signedOnDate ;
+        sh:datatype xsd:date ;
+        sh:maxCount 1 ;
+        sh:message "cg:signedOnDate must be a single xsd:date in ISO 8601 form. If the document states the date only partially, omit the property rather than padding it." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:signedAtPlace ;
+        sh:datatype xsd:string ;
+        sh:message "cg:signedAtPlace must be a string." ;
+        sh:severity sh:Violation ;
+    ] .
+
+
+#################################################################
+#  3. Obligation layer
+#################################################################
+
+cgs:ObligationConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:Obligation ;
+    sh:nodeKind sh:IRI ;
+
+    sh:property [
+        sh:path cg:hasObligor ;
+        sh:class cg:PartyRole ;
+        sh:maxCount 1 ;
+        sh:disjoint cg:hasObligee ;
+        sh:message "The obligor must be a single party role, and must not also appear as an obligee of the same obligation. A party cannot owe a duty to itself; if the clause binds both sides, extract two obligations." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasObligee ;
+        sh:class cg:PartyRole ;
+        sh:message "cg:hasObligee must point at a cg:PartyRole, not at an agent." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:obligationSummary ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:minLength 10 ;
+        sh:message "cg:obligationSummary must be a single sentence of substance. This is the one place where you write your own words; keep it factual and close to the clause." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:obligationKind ;
+        sh:in ( cgv:PaymentObligation cgv:DeliveryObligation cgv:ServiceObligation
+                cgv:ConfidentialityObligation cgv:ReportingObligation
+                cgv:WarrantyObligation cgv:OtherObligation ) ;
+        sh:maxCount 1 ;
+        sh:message "cg:obligationKind must be a single concept from cgv:ObligationKindScheme. Use cgv:OtherObligation rather than inventing a value." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasDeadline ;
+        sh:class cg:TimePoint ;
+        sh:message "cg:hasDeadline must point at a cg:TimePoint." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasConsideration ;
+        sh:class cg:Consideration ;
+        sh:message "cg:hasConsideration must point at a cg:Consideration." ;
+        sh:severity sh:Violation ;
+    ] .
+
+
+#################################################################
+#  4. Consideration — value validity
+#################################################################
+
+cgs:ConsiderationConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+
+    sh:property [
+        sh:path cg:considerationKind ;
+        sh:in ( cgv:Fixed cgv:Cap cgv:UnitRate cgv:Formula ) ;
+        sh:maxCount 1 ;
+        sh:message "cg:considerationKind must be a single concept from cgv:ConsiderationKindScheme." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:amountValue ;
+        sh:datatype xsd:decimal ;
+        sh:maxCount 1 ;
+        sh:minInclusive 0 ;
+        sh:message "cg:amountValue must be a single non-negative decimal. Strip thousands separators; a discount or penalty is still expressed as a positive amount on its own obligation." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:currency ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:pattern "^[A-Z]{3}$" ;
+        sh:message "cg:currency must be a three-letter uppercase ISO 4217 code. Map the symbol or local abbreviation used in the document to its code; if the document is genuinely ambiguous about the currency, omit the property." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:vatTreatment ;
+        sh:in ( cgv:Net cgv:Gross cgv:VatExempt cgv:ReverseCharge ) ;
+        sh:maxCount 1 ;
+        sh:message "cg:vatTreatment must be a single concept from cgv:VatTreatmentScheme." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:unitOfMeasure ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:message "cg:unitOfMeasure must be a single string." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:formulaText ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:message "cg:formulaText must be a single string containing the expression verbatim." ;
+        sh:severity sh:Violation ;
+    ] .
+
+# --- guarded shapes: forbidden combinations ------------------------------
+
+cgs:FormulaCarriesNoAmount
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:Formula ] ] ]
+        [ sh:property [ sh:path cg:amountValue ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "A formula price carries a numeric amount. Never evaluate a pricing expression during extraction: keep cg:formulaText and drop cg:amountValue, or reclassify the kind if the document does state a number." ;
+    sh:severity sh:Violation .
+
+cgs:UnitOfMeasureOnlyOnUnitRate
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:UnitRate ] ]
+        [ sh:property [ sh:path cg:unitOfMeasure ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "cg:unitOfMeasure is present on a consideration that is not a unit rate. Either the kind should be cgv:UnitRate, or the unit belongs elsewhere." ;
+    sh:severity sh:Violation .
+
+cgs:FormulaTextOnlyOnFormula
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:Formula ] ]
+        [ sh:property [ sh:path cg:formulaText ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "cg:formulaText is present on a consideration that is not a formula price." ;
+    sh:severity sh:Violation .
+
+cgs:AmountWithoutCurrency
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:property [ sh:path cg:amountValue ; sh:maxCount 0 ] ]
+        [ sh:property [ sh:path cg:currency ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "An amount is stated without a currency. Look for the currency in the same clause or in the price schedule before concluding it is absent, and do not guess it from the document's language." ;
+    sh:severity sh:Warning .
+
+
+#################################################################
+#  5. TimePoint — value validity
+#################################################################
+
+cgs:TimePointConsistency
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+
+    sh:property [
+        sh:path cg:timeKind ;
+        sh:in ( cgv:Absolute cgv:Relative cgv:Conditional cgv:OpenEnded ) ;
+        sh:maxCount 1 ;
+        sh:message "cg:timeKind must be a single concept from cgv:TimeKindScheme." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:dateValue ;
+        sh:datatype xsd:date ;
+        sh:maxCount 1 ;
+        sh:message "cg:dateValue must be a single xsd:date in ISO 8601 form. A partial date is not an absolute date: use cgv:Conditional with cg:triggerText, or omit." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:offsetValue ;
+        sh:datatype xsd:integer ;
+        sh:maxCount 1 ;
+        sh:minInclusive 0 ;
+        sh:message "cg:offsetValue must be a single non-negative integer. A deadline stated as a period before an event is still a positive offset; choose the anchor that makes it so." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:offsetUnit ;
+        sh:in ( cgv:Day cgv:BusinessDay cgv:Week cgv:Month cgv:Year ) ;
+        sh:maxCount 1 ;
+        sh:message "cg:offsetUnit must be a single concept from cgv:OffsetUnitScheme. Preserve the calendar-day versus business-day distinction the document makes." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:anchoredTo ;
+        sh:in ( cgv:SignatureEvent cgv:EffectiveDateEvent cgv:DeliveryEvent cgv:InvoiceEvent ) ;
+        sh:maxCount 1 ;
+        sh:message "cg:anchoredTo must be a single concept from cgv:AnchorEventScheme." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:triggerText ;
+        sh:datatype xsd:string ;
+        sh:maxCount 1 ;
+        sh:message "cg:triggerText must be a single string quoting the triggering condition." ;
+        sh:severity sh:Violation ;
+    ] .
+
+# --- guarded shapes: kind-incompatible values ----------------------------
+
+cgs:AbsoluteCarriesNoOffset
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:Absolute ] ] ]
+        [ sh:property [ sh:path cg:offsetValue ; sh:maxCount 0 ] ;
+          sh:property [ sh:path cg:offsetUnit ; sh:maxCount 0 ] ;
+          sh:property [ sh:path cg:anchoredTo ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "An absolute date carries offset or anchor properties. If the document gives both a fixed date and a period, they are two different time points on two different facts." ;
+    sh:severity sh:Violation .
+
+cgs:RelativeCarriesNoDate
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:Relative ] ] ]
+        [ sh:property [ sh:path cg:dateValue ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "A relative date carries a calendar date. Do not compute the resulting date during extraction; record the offset and the anchor as stated." ;
+    sh:severity sh:Violation .
+
+cgs:OpenEndedCarriesNothing
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:OpenEnded ] ] ]
+        [ sh:property [ sh:path cg:dateValue ; sh:maxCount 0 ] ;
+          sh:property [ sh:path cg:offsetValue ; sh:maxCount 0 ] ;
+          sh:property [ sh:path cg:offsetUnit ; sh:maxCount 0 ] ;
+          sh:property [ sh:path cg:anchoredTo ; sh:maxCount 0 ] ;
+          sh:property [ sh:path cg:triggerText ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "An open-ended time point carries a value. cgv:OpenEnded asserts indefiniteness and nothing else; if the document qualifies the term, the kind is cgv:Conditional." ;
+    sh:severity sh:Violation .
+
+cgs:AnchorOnlyOnRelative
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:Relative ] ]
+        [ sh:property [ sh:path cg:anchoredTo ; sh:maxCount 0 ] ]
+    ) ;
+    sh:message "cg:anchoredTo is present on a time point that is not relative. An anchor only means something together with an offset." ;
+    sh:severity sh:Violation .
+
+
+#################################################################
+#  6. Provenance
+#################################################################
+
+cgs:SourcePageConsistency
+    a sh:NodeShape ;
+    sh:targetSubjectsOf cg:sourcePage ;
+    sh:property [
+        sh:path cg:sourcePage ;
+        sh:datatype xsd:integer ;
+        sh:minInclusive 1 ;
+        sh:message "cg:sourcePage must be a 1-based integer page number." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:SourceClauseConsistency
+    a sh:NodeShape ;
+    sh:targetSubjectsOf cg:sourceClause ;
+    sh:property [
+        sh:path cg:sourceClause ;
+        sh:datatype xsd:string ;
+        sh:message "cg:sourceClause must be a string, quoting the clause reference as printed." ;
+        sh:severity sh:Violation ;
+    ] .
+
+
+#################################################################
+#  7. Cross-node contradictions (SHACL-SPARQL)
+#
+#  These compare values across two nodes, which SHACL Core cannot express.
+#  Require a SHACL-SPARQL capable engine.
+#################################################################
+
+cgs:TermEndBeforeEffectiveDate
+    a sh:NodeShape ;
+    sh:targetClass cg:Contract ;
+    sh:sparql [
+        sh:message "The contract's term end is earlier than its effective date. Re-read both clauses: one of the two dates has been misread, or they belong to different facts." ;
+        sh:severity sh:Violation ;
+        sh:prefixes cgs: ;
+        sh:select """
+            SELECT $this ?start ?end
+            WHERE {
+                $this cg:hasEffectiveDate/cg:dateValue ?start .
+                $this cg:hasTermEnd/cg:dateValue ?end .
+                FILTER (?end < ?start)
+            }
+        """ ;
+    ] .
+
+cgs:SignatureAfterEffectiveDate
+    a sh:NodeShape ;
+    sh:targetClass cg:Contract ;
+    sh:sparql [
+        sh:message "The contract was signed after its stated effective date. This is legitimate for retroactive effect, but confirm the clause before accepting it." ;
+        sh:severity sh:Warning ;
+        sh:prefixes cgs: ;
+        sh:select """
+            SELECT $this ?signed ?effective
+            WHERE {
+                $this cg:hasSignature/cg:signedOnDate ?signed .
+                $this cg:hasEffectiveDate/cg:dateValue ?effective .
+                FILTER (?signed > ?effective)
+            }
+        """ ;
+    ] .
+
+cgs:SelfReferentialRelation
+    a sh:NodeShape ;
+    sh:targetClass cg:Contract ;
+    sh:sparql [
+        sh:message "A document relates to itself. A contract cannot amend, call off or fulfil itself." ;
+        sh:severity sh:Violation ;
+        sh:prefixes cgs: ;
+        sh:select """
+            SELECT $this
+            WHERE {
+                $this cg:relatesTo $this .
+            }
+        """ ;
+    ] .
+
+cgs:SignatoryNotARepresentative
+    a sh:NodeShape ;
+    sh:targetClass cg:Signature ;
+    sh:sparql [
+        sh:message "The signatory is not listed as a representative of the role they sign for. Check the preamble: either a representation was missed, or the signature block names someone else." ;
+        sh:severity sh:Warning ;
+        sh:prefixes cgs: ;
+        sh:select """
+            SELECT $this ?person ?role
+            WHERE {
+                $this cg:signedBy ?person ;
+                      cg:signsOnBehalfOf ?role .
+                FILTER NOT EXISTS {
+                    ?role cg:hasRepresentation/cg:performedBy ?person .
+                }
+            }
+        """ ;
+    ] .
+
+cgs:ObligationPartyNotInContract
+    a sh:NodeShape ;
+    sh:targetClass cg:Obligation ;
+    sh:sparql [
+        sh:message "An obligation references a party role that the contract does not list among its parties. Either the role is missing from cg:hasParty, or two names were minted for the same role." ;
+        sh:severity sh:Violation ;
+        sh:prefixes cgs: ;
+        sh:select """
+            SELECT $this ?role
+            WHERE {
+                ?contract cg:hasObligation $this .
+                { $this cg:hasObligor ?role } UNION { $this cg:hasObligee ?role }
+                FILTER NOT EXISTS { ?contract cg:hasParty ?role }
+            }
+        """ ;
+    ] .
+
+# Prefix declarations for the SPARQL constraints above.
+cgs: sh:declare
+    [ sh:prefix "cg" ; sh:namespace "http://example.org/contractgraph#"^^xsd:anyURI ] ,
+    [ sh:prefix "cgv" ; sh:namespace "http://example.org/contractgraph/vocab#"^^xsd:anyURI ] .

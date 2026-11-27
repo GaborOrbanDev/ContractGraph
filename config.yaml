@@ -1,0 +1,28 @@
+server:
+  host: 0.0.0.0
+  port: 8000
+  reload: false
+
+graphdb:
+  base_url: http://localhost:7200
+  repository: contractgraph
+  timeout: 120
+
+paths:
+  ontology: schema/contract-ontology.ttl
+  consistency_shapes: schema/shapes-consistency.ttl
+  completeness_shapes: schema/shapes-completeness.ttl
+  identity_rules: schema/identity.yaml
+  queries: schema/queries.yml
+  uploads: data/uploads
+
+models:
+  extractor: gpt-5.6-terra
+  judge: gpt-5.6-terra
+  pdf_slice_pages: 5
+  pdf_reads_kept_in_context: 2
+
+phoenix:
+  enabled: true
+  endpoint: http://localhost:6006/v1/traces
+  project_name: contractgraph

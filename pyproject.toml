@@ -1,0 +1,117 @@
+[project]
+name = "contractgraph"
+version = "0.1.0"
+description = "Contract extractor application"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.11"
+dependencies = [
+    "arize-phoenix-otel>=0.17.1",
+    "dependency-injector>=4.49.1",
+    "fastapi>=0.141.1",
+    "langchain>=1.3.15",
+    "langchain-openai>=1.5.1",
+    "openinference-instrumentation-langchain>=0.1.73",
+    "pydantic-settings>=2.15.0",
+    "pypdf>=6.16.1",
+    "pyshacl>=0.40.1",
+    "python-dotenv>=1.2.3",
+    "python-multipart>=0.0.32",
+    "pyyaml>=6.0.3",
+    "rdflib>=7.6.0",
+    "requests>=2.34.2",
+    "uvicorn[standard]>=0.52.4",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28.1",
+    "import-linter>=2.17",
+    "ipykernel>=7.3.0",
+    "pyprojroot>=0.3.0",
+    "pytest>=9.1.1",
+    "reportlab>=5.0.1",
+    "rich>=15.0.0",
+    "ruff>=0.16.5",
+]
+
+[project.scripts]
+contractgraph = "contract_graph.__main__:main"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "C4", "SIM"]
+
+[tool.ruff.lint.per-file-ignores]
+# The system prompt is prose; wrapping it would change what the model reads.
+"src/contract_graph/adapters/extractor/prompts.py" = ["E501"]
+
+[tool.ruff.lint.flake8-bugbear]
+# FastAPI's whole dependency system is calls in argument defaults; B008 is about
+# mutable defaults, which these are not.
+extend-immutable-calls = [
+    "fastapi.Depends",
+    "fastapi.File",
+    "fastapi.Query",
+    "fastapi.Body",
+    "fastapi.Form",
+    "fastapi.Header",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/contract_graph"]
+
+# The dependency rule, checked by `uv run lint-imports`. See docs/architecture.md.
+[tool.importlinter]
+root_packages = ["contract_graph"]
+include_external_packages = true
+
+[[tool.importlinter.contracts]]
+name = "Layers point inwards"
+type = "layers"
+layers = [
+    "contract_graph.entrypoints",
+    "contract_graph.adapters",
+    "contract_graph.application",
+    "contract_graph.domain",
+]
+
+[[tool.importlinter.contracts]]
+name = "The core knows no framework and no configuration"
+type = "forbidden"
+source_modules = ["contract_graph.domain", "contract_graph.application"]
+forbidden_modules = [
+    "contract_graph.config",
+    "contract_graph.container",
+    "fastapi",
+    "langchain",
+    "langgraph",
+    "pypdf",
+    "pyshacl",
+    "requests",
+]
+
+[[tool.importlinter.contracts]]
+name = "Entrypoints reach adapters only through the container"
+type = "forbidden"
+source_modules = ["contract_graph.entrypoints"]
+forbidden_modules = ["contract_graph.adapters"]
+allow_indirect_imports = true
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not know the container"
+type = "forbidden"
+source_modules = ["contract_graph.adapters"]
+forbidden_modules = ["contract_graph.container", "contract_graph.entrypoints"]
+
+[[tool.importlinter.contracts]]
+name = "Adapters do not know each other"
+type = "independence"
+modules = ["contract_graph.adapters.graphdb", "contract_graph.adapters.extractor"]

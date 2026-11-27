@@ -1,0 +1,447 @@
+###############################################################################
+#  ContractGraph — COMPLETENESS shapes
+#
+#  Stage 2 of a two-stage validation pipeline. Run only after the consistency
+#  shapes report clean, because a malformed or missing kind value makes the
+#  conditional rules below unevaluable and produces cascading false gaps.
+#
+#  -------------------------------------------------------------------------
+#  HOW TO READ A REPORT FROM THIS GRAPH
+#  -------------------------------------------------------------------------
+#  A violation here does NOT mean the agent did something wrong. It means a
+#  fact is absent, and absence has two very different causes:
+#
+#      (a) the agent has not read that part of the document yet, or read it
+#          and missed the value  ->  go and look
+#      (b) the document genuinely does not state it  ->  leave it alone
+#
+#  Only (a) is actionable. Distinguishing them is the purpose of the final
+#  completeness sweep: build a checklist from this report, re-read with the
+#  checklist in hand, and reclassify whatever survives as genuinely absent.
+#
+#  Never satisfy a shape in this graph by inventing a value, by writing a
+#  placeholder, or by weakening a kind so that fewer properties are expected.
+#  An unresolved violation with a recorded reason is a correct outcome.
+#
+#  -------------------------------------------------------------------------
+#  SEVERITY — encodes what the agent must DO, not legal importance
+#  -------------------------------------------------------------------------
+#  sh:Violation  A fact no contractual document can meaningfully lack. If it
+#                is absent after a deliberate search, treat the extraction as
+#                incomplete and say so in the run report.
+#  sh:Warning    Frequently present, sometimes genuinely absent. Belongs on
+#                the sweep checklist; drop it without ceremony if the search
+#                comes back empty.
+#  sh:Info       Enrichment. Record it, never hunt for it, never invent it.
+#                Identity-bearing properties sit here on purpose: they are
+#                valuable when present and unremarkable when absent.
+#
+###############################################################################
+
+@prefix cg:    <http://example.org/contractgraph#> .
+@prefix cgv:   <http://example.org/contractgraph/vocab#> .
+@prefix cgs:   <http://example.org/contractgraph/shapes#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix sh:    <http://www.w3.org/ns/shacl#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+
+cgs:CompletenessShapes
+    a rdfs:Resource ;
+    rdfs:label "ContractGraph completeness shapes"@en ;
+    rdfs:comment "Stage 2: coverage of the extracted graph. Run only after the consistency shapes report clean."@en .
+
+
+#################################################################
+#  1. Document layer
+#################################################################
+
+cgs:ContractCompleteness
+    a sh:NodeShape ;
+    sh:targetClass cg:Contract ;
+
+    sh:property [
+        sh:path rdf:type ;
+        sh:qualifiedValueShape [
+            sh:in ( cg:FrameworkAgreement cg:StandaloneContract cg:CallOff
+                    cg:Amendment cg:FulfilmentRecord cg:OtherContract ) ] ;
+        sh:qualifiedMinCount 1 ;
+        sh:message "The document has no subtype. Decide from the title and the opening clause; cg:OtherContract is a legitimate answer and is better than a forced fit." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasParty ;
+        sh:minCount 2 ;
+        sh:message "Fewer than two parties. A contract binds at least two sides; check the preamble, and remember that a party may be introduced only in the signature block." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasObligation ;
+        sh:minCount 1 ;
+        sh:message "No obligation extracted. A contract with no duties on either side is almost always an extraction gap rather than a fact about the document." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:contractTitle ;
+        sh:minCount 1 ;
+        sh:message "No contract title. Usually the heading on the first page." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasEffectiveDate ;
+        sh:minCount 1 ;
+        sh:message "No effective date. Look in the commencement clause and in the term clause; if the contract takes effect on signature, that is a relative time point anchored to cgv:SignatureEvent, not an absent one." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasTermEnd ;
+        sh:minCount 1 ;
+        sh:message "No term end. If the contract declares itself to run for an indefinite term, record a time point with cgv:OpenEnded; that is an assertion and satisfies this shape. Leave it absent only if the document is silent." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasSignature ;
+        sh:minCount 1 ;
+        sh:message "No signature extracted. Check the last pages; an unsigned draft is a real possibility and a legitimate reason to leave this open." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:contractNumber ;
+        sh:minCount 1 ;
+        sh:message "No contract number. Often printed in the header or beside the title." ;
+        sh:severity sh:Info ;
+    ] ;
+
+    sh:property [
+        sh:path cg:sourcePage ;
+        sh:minCount 1 ;
+        sh:message "The contract node carries no provenance." ;
+        sh:severity sh:Info ;
+    ] .
+
+# --- document-to-document links -----------------------------------------
+
+cgs:CallOffNeedsFramework
+    a sh:NodeShape ;
+    sh:targetClass cg:CallOff ;
+    sh:property [
+        sh:path cg:callsOff ;
+        sh:minCount 1 ;
+        sh:message "A call-off does not reference its framework agreement. The reference is normally in the opening recital; extract the framework as a separate contract node even if only its number is given." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:AmendmentNeedsParent
+    a sh:NodeShape ;
+    sh:targetClass cg:Amendment ;
+    sh:property [
+        sh:path cg:amends ;
+        sh:minCount 1 ;
+        sh:message "An amendment does not reference the contract it modifies. Without it the amendment cannot be placed in a document chain." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:FulfilmentNeedsParent
+    a sh:NodeShape ;
+    sh:targetClass cg:FulfilmentRecord ;
+    sh:property [
+        sh:path cg:fulfils ;
+        sh:minCount 1 ;
+        sh:message "A fulfilment record does not reference the contract it discharges." ;
+        sh:severity sh:Violation ;
+    ] .
+
+
+#################################################################
+#  2. Party layer
+#################################################################
+
+cgs:PartyRoleCompleteness
+    a sh:NodeShape ;
+    sh:targetClass cg:PartyRole ;
+
+    sh:property [
+        sh:path cg:roleLabel ;
+        sh:minCount 1 ;
+        sh:message "A role has no label. The label is the defined term the document's clauses refer back to; without it the role cannot be matched to the obligations that mention it." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:isPlayedBy ;
+        sh:minCount 1 ;
+        sh:message "A role is not linked to an agent. Every role is held by a named company or person, introduced in the preamble." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasRepresentation ;
+        sh:minCount 1 ;
+        sh:message "No representation recorded for this role. Common for a natural person acting for themselves, and a legitimate absence in that case." ;
+        sh:severity sh:Info ;
+    ] .
+
+cgs:AgentCompleteness
+    a sh:NodeShape ;
+    sh:targetClass cg:Agent ;
+
+    sh:property [
+        sh:path cg:legalName ;
+        sh:minCount 1 ;
+        sh:message "An agent has no legal name. Copy the full name including the legal form from the preamble." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:registeredAddress ;
+        sh:minCount 1 ;
+        sh:message "No registered address. Normally given alongside the name in the preamble." ;
+        sh:severity sh:Warning ;
+    ] .
+
+cgs:LegalEntityIdentifiers
+    a sh:NodeShape ;
+    sh:targetClass cg:LegalEntity ;
+    sh:or (
+        [ sh:property [ sh:path cg:registrationNumber ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path cg:taxIdentifier ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A legal entity carries neither a registration number nor a tax identifier. These are what let a later step recognise this company across documents, so search the preamble and the signature block deliberately before accepting their absence. Never reconstruct an identifier from anything other than the document text." ;
+    sh:severity sh:Warning .
+
+cgs:RepresentationCompleteness
+    a sh:NodeShape ;
+    sh:targetClass cg:Representation ;
+
+    sh:property [
+        sh:path cg:performedBy ;
+        sh:minCount 1 ;
+        sh:message "A representation names no person. A representation exists only as a link between a role and an individual; if no individual is named, the node should not exist." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:capacity ;
+        sh:minCount 1 ;
+        sh:message "No stated capacity for this representative. Usually printed next to the name in the preamble or under the signature line." ;
+        sh:severity sh:Warning ;
+    ] .
+
+cgs:SignatureCompleteness
+    a sh:NodeShape ;
+    sh:targetClass cg:Signature ;
+
+    sh:property [
+        sh:path cg:signsOnBehalfOf ;
+        sh:minCount 1 ;
+        sh:message "A signature is not tied to a party role. The signature block groups signatures by side; use that grouping." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:signedBy ;
+        sh:minCount 1 ;
+        sh:message "A signature names no signatory. Printed names usually appear under the signature line; an illegible handwritten signature with no printed name is a legitimate absence." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:signedOnDate ;
+        sh:minCount 1 ;
+        sh:message "No signing date. Relative deadlines anchored to cgv:SignatureEvent cannot be resolved without it, so this is worth a deliberate search of the signature block." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:signedAtPlace ;
+        sh:minCount 1 ;
+        sh:message "No place of signing." ;
+        sh:severity sh:Info ;
+    ] .
+
+
+#################################################################
+#  3. Obligation layer
+#################################################################
+
+cgs:ObligationCompleteness
+    a sh:NodeShape ;
+    sh:targetClass cg:Obligation ;
+
+    sh:property [
+        sh:path cg:obligationSummary ;
+        sh:minCount 1 ;
+        sh:message "An obligation has no summary. Without it the node states that a duty exists but not what it is." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasObligor ;
+        sh:minCount 1 ;
+        sh:message "An obligation has no obligor. Every duty is owed by someone; if the clause is written passively, the obligor is normally the party the section is about." ;
+        sh:severity sh:Violation ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasObligee ;
+        sh:minCount 1 ;
+        sh:message "An obligation has no obligee. Frequently implicit in bilateral contracts, so infer it only from the clause itself and leave it open rather than defaulting to the other party." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:obligationKind ;
+        sh:minCount 1 ;
+        sh:message "An obligation has no kind. This is a judgement rather than a copy, so choose the closest concept and use cgv:OtherObligation when none fits." ;
+        sh:severity sh:Warning ;
+    ] ;
+
+    sh:property [
+        sh:path cg:hasDeadline ;
+        sh:minCount 1 ;
+        sh:message "An obligation has no deadline. Many duties are genuinely open-ended, so check the clause and any payment-terms section, then leave it if the document sets no time." ;
+        sh:severity sh:Info ;
+    ] .
+
+cgs:ObligationProvenance
+    a sh:NodeShape ;
+    sh:targetClass cg:Obligation ;
+    sh:or (
+        [ sh:property [ sh:path cg:sourceClause ; sh:minCount 1 ] ]
+        [ sh:property [ sh:path cg:sourcePage ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "An obligation carries no provenance. Record at least the clause reference or the page: this is what lets a reviewer verify the duty without re-reading the whole document." ;
+    sh:severity sh:Warning .
+
+cgs:PaymentObligationNeedsConsideration
+    a sh:NodeShape ;
+    sh:targetClass cg:Obligation ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:obligationKind ; sh:hasValue cgv:PaymentObligation ] ] ]
+        [ sh:property [ sh:path cg:hasConsideration ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A payment obligation states no amount. The figure may sit in a separate price schedule or annex rather than in the clause itself, so look there before concluding it is absent. If the contract really leaves the amount to a later call-off, that is a genuine absence." ;
+    sh:severity sh:Warning .
+
+
+#################################################################
+#  4. Consideration — conditional on kind
+#################################################################
+
+cgs:ConsiderationKindPresent
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:property [
+        sh:path cg:considerationKind ;
+        sh:minCount 1 ;
+        sh:message "A consideration has no kind. Every price is one of: a committed amount, a cap, a rate per unit, or a formula. Without the kind the remaining rules cannot be applied." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:FixedNeedsAmount
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:Fixed ] ] ]
+        [ sh:property [ sh:path cg:amountValue ; sh:minCount 1 ] ;
+          sh:property [ sh:path cg:currency ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A fixed price has no amount or no currency. Both are stated in the document or the price is not fixed; reclassify the kind rather than filling in a number." ;
+    sh:severity sh:Violation .
+
+cgs:CapNeedsAmount
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:Cap ] ] ]
+        [ sh:property [ sh:path cg:amountValue ; sh:minCount 1 ] ;
+          sh:property [ sh:path cg:currency ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A capped budget has no amount or no currency. A cap without a number is not a cap." ;
+    sh:severity sh:Violation .
+
+cgs:UnitRateNeedsUnit
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:UnitRate ] ] ]
+        [ sh:property [ sh:path cg:amountValue ; sh:minCount 1 ] ;
+          sh:property [ sh:path cg:currency ; sh:minCount 1 ] ;
+          sh:property [ sh:path cg:unitOfMeasure ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A unit rate is missing its amount, currency or unit of measure. All three are needed for the rate to mean anything; the unit is normally in the same phrase as the figure." ;
+    sh:severity sh:Violation .
+
+cgs:FormulaNeedsText
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:considerationKind ; sh:hasValue cgv:Formula ] ] ]
+        [ sh:property [ sh:path cg:formulaText ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A formula price does not carry its expression. Copy the pricing sentence verbatim into cg:formulaText; do not paraphrase it and do not evaluate it." ;
+    sh:severity sh:Violation .
+
+cgs:ConsiderationVatTreatment
+    a sh:NodeShape ;
+    sh:targetClass cg:Consideration ;
+    sh:property [
+        sh:path cg:vatTreatment ;
+        sh:minCount 1 ;
+        sh:message "No VAT treatment stated for this amount. Look for wording near the figure and in the payment clause. If the document gives a bare figure with no VAT wording at all, leave this absent rather than assuming net." ;
+        sh:severity sh:Warning ;
+    ] .
+
+
+#################################################################
+#  5. TimePoint — conditional on kind
+#################################################################
+
+cgs:TimeKindPresent
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:property [
+        sh:path cg:timeKind ;
+        sh:minCount 1 ;
+        sh:message "A time point has no kind. Every time statement is one of: a calendar date, an offset from an event, a condition, or an explicit indefinite term." ;
+        sh:severity sh:Violation ;
+    ] .
+
+cgs:AbsoluteNeedsDate
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:Absolute ] ] ]
+        [ sh:property [ sh:path cg:dateValue ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "An absolute time point has no date. If the document gives only a month and year, the kind is not absolute; do not complete the date to make this pass." ;
+    sh:severity sh:Violation .
+
+cgs:RelativeNeedsOffsetAndAnchor
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:Relative ] ] ]
+        [ sh:property [ sh:path cg:offsetValue ; sh:minCount 1 ] ;
+          sh:property [ sh:path cg:offsetUnit ; sh:minCount 1 ] ;
+          sh:property [ sh:path cg:anchoredTo ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A relative time point is missing its offset, its unit or its anchor. The anchor is often implicit in the clause wording; if no anchor can be identified from the text, the kind is cgv:Conditional." ;
+    sh:severity sh:Violation .
+
+cgs:ConditionalNeedsTrigger
+    a sh:NodeShape ;
+    sh:targetClass cg:TimePoint ;
+    sh:or (
+        [ sh:not [ sh:property [ sh:path cg:timeKind ; sh:hasValue cgv:Conditional ] ] ]
+        [ sh:property [ sh:path cg:triggerText ; sh:minCount 1 ] ]
+    ) ;
+    sh:message "A conditional time point does not describe its trigger. Quote the triggering condition verbatim from the clause." ;
+    sh:severity sh:Violation .

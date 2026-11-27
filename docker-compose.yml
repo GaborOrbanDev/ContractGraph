@@ -1,0 +1,58 @@
+services:
+  graphdb:
+    image: ontotext/graphdb:11.4.0
+    container_name: contractgraph-db
+    ports:
+      - "7200:7200"
+    environment:
+      # The licence path is given explicitly: it is first in GraphDB's discovery
+      # order, so it cannot be shadowed by whatever a previous volume held.
+      GDB_JAVA_OPTS: >-
+        -Xms2g -Xmx4g
+        -Dgraphdb.license.file=/opt/graphdb/home/conf/graphdb.license
+    volumes:
+      - graphdb_data:/opt/graphdb/home
+      - ./repo-config.ttl:/opt/graphdb/home/data/repositories/contractgraph/config.ttl:ro
+      - ./graphdb.license:/opt/graphdb/home/conf/graphdb.license:ro
+      - ./import:/root/graphdb-import
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS -X POST --data-urlencode 'query=ASK {}' -H 'Accept: application/sparql-results+json' http://localhost:7200/repositories/contractgraph > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 30
+      start_period: 30s
+
+  phoenix:
+    image: arizephoenix/phoenix:latest
+    container_name: contractgraph-phoenix
+    ports:
+      - "6006:6006"   # UI and OTLP over HTTP
+      - "4317:4317"   # OTLP over gRPC
+    environment:
+      PHOENIX_WORKING_DIR: mnt/data
+    volumes:
+      - phoenix_data:/mnt/data
+
+  app:
+    build: .
+    container_name: contractgraph-app
+    depends_on:
+      graphdb:
+        condition: service_healthy
+      phoenix:
+        condition: service_started
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      GRAPHDB__BASE_URL: "http://graphdb:7200"
+      PHOENIX__ENDPOINT: "http://phoenix:6006/v1/traces"
+    volumes:
+      - ./schema:/app/schema:ro
+      - ./config.yaml:/app/config.yaml:ro
+      - ./data:/app/data
+
+volumes:
+  graphdb_data:
+  phoenix_data:

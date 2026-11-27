@@ -1,0 +1,22 @@
+# Python-generated files
+__pycache__/
+.import_linter_cache/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+
+#Secrets
+.env
+graphdb.license
+
+# Protected files
+data/protected/*
+# Uploaded source documents
+data/uploads/
+portfolio
+.DS_Store

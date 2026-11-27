@@ -1,0 +1,71 @@
+# Ground truth for 05_acceptance_certificate.pdf
+#
+# The shortest document in the corpus, and the last link in the chain. By the time
+# it is processed the store holds each company under two URIs — the global one from
+# document 1 and the contract-scoped one from document 2, joined by owl:sameAs.
+# Those are one identity, not two candidates, and this document must still link.
+
+document: acceptance_certificate
+type: FulfilmentRecord
+contract_number: "NW-AC-2026-0148-03-01"
+title: "Certificate of Acceptance"
+fulfils: "NW-CO-2026-0148-03"
+effective_date: 2026-07-07
+
+agents:
+  northwind_logistics_group_gmbh:
+    type: LegalEntity
+    legal_name: "Northwind Logistics Group GmbH"
+    registered_address: "Speicherstadt 14, 20457 Hamburg, Germany"
+    short_name: "Northwind"
+  brightpath_analytics_ltd:
+    type: LegalEntity
+    legal_name: "Brightpath Analytics Ltd."
+    registered_address: "12 Harcourt Street, Dublin 2, Ireland"
+    short_name: "Brightpath"
+  tomas_berg:
+    type: NaturalPerson
+    legal_name: "Tomas Berg"
+  aoife_nolan:
+    type: NaturalPerson
+    legal_name: "Aoife Nolan"
+
+parties:
+  - role: customer
+    role_label: "Northwind"
+    agent: northwind_logistics_group_gmbh
+    represented_by: {person: tomas_berg, capacity: "Head of Operations"}
+  - role: supplier
+    role_label: "Brightpath"
+    agent: brightpath_analytics_ltd
+    represented_by: {person: aoife_nolan, capacity: "Delivery Director"}
+
+obligations:
+  - id: final_payment
+    kind: Payment
+    obligor: customer
+    obligee: supplier
+    summary: "Pay the balance of the fixed fee within 30 days of the date of the invoice."
+    consideration: {kind: Fixed, amount: 28800, currency: EUR, vat: Net}
+    deadline: {kind: Relative, offset: 30, unit: Day, anchor: InvoiceEvent}
+  - id: surviving_confidentiality
+    kind: Confidentiality
+    obligor: supplier
+    obligee: customer
+    summary: "Confidentiality under clause 6 of the framework agreement continues unaffected."
+
+signatures:
+  - {by: tomas_berg, on_behalf_of: customer, date: 2026-07-07, place: "Hamburg"}
+  - {by: aoife_nolan, on_behalf_of: supplier, date: 2026-07-07, place: "Dublin"}
+
+deliverables_delivered_on: 2026-06-26
+
+expected_identity:
+  global: []
+  same_as:
+    # Each must resolve to one identity, not stall on the two URIs that identity
+    # is already held under.
+    - {entity: northwind_logistics_group_gmbh, with: "01:northwind_logistics_group_gmbh", on: name_addr}
+    - {entity: brightpath_analytics_ltd, with: "01:brightpath_analytics_ltd", on: name_addr}
+  must_not_link: []
+  reaches: ["02:contract"]

@@ -1,0 +1,639 @@
+###############################################################################
+#  ContractGraph ontology
+#
+#  -------------------------------------------------------------------------
+#  GROUNDING RULES — these override any pressure to satisfy a constraint
+#  -------------------------------------------------------------------------
+#  1. Assert only what the document states. Never infer, complete or estimate.
+#  2. Never emit a placeholder ("N/A", "unknown", "", 0, 1900-01-01) to make a
+#     shape pass. An absent triple is correct; a fabricated triple is a defect.
+#  3. Absence and indefiniteness are different. A contract that says nothing
+#     about its end date has no cg:hasTermEnd. A contract that declares itself
+#     to run for an indefinite term has a cg:TimePoint with cgv:OpenEnded.
+#     Only the second is an assertion, and only the second satisfies a
+#     completeness shape.
+#  4. Literals are verbatim from the source. Do not translate names, defined
+#     terms or role labels. Dates as xsd:date (ISO 8601). Decimals with a dot
+#     and no thousands separator. Currency as ISO 4217.
+#
+#  -------------------------------------------------------------------------
+#  URI vs BLANK NODE — one rule, no exceptions
+#  -------------------------------------------------------------------------
+#  Blank nodes are for VALUE OBJECTS only: things that have no identity of
+#  their own, are owned by exactly one parent, and are never referenced from
+#  anywhere else. Exactly two classes qualify:
+#
+#      cg:Consideration   cg:TimePoint
+#
+#  Everything else gets a named node, because it is an entity, an event or an
+#  assertion — something that may be referenced, versioned or provenanced.
+#
+#  -------------------------------------------------------------------------
+#  NAMING — emit slugs, not URIs
+#  -------------------------------------------------------------------------
+#  Write short local names in the ex: namespace and nothing more elaborate:
+#
+#      ex:contract          the root document
+#      ex:party_{slug}      an agent as this document names it
+#      ex:role_{slug}
+#      ex:oblig_{slug}
+#      ex:sig_{slug}
+#      ex:repr_{slug}
+#
+#  slug = lowercase, ASCII-folded, non-alphanumeric runs collapsed to "_".
+#
+#  Do not construct document identifiers, hashes, paths or per-document
+#  namespaces. A post-processing step rewrites these local names into stable
+#  URIs; anything more elaborate than the pattern above is wasted output and
+#  will be discarded. Once a name is minted, reuse it for the rest of the
+#  document — one real-world thing, one name.
+#
+#  Do not merge two agents because their names look similar. Emit each mention
+#  as the document presents it; a separate linking step decides identity and
+#  records it with owl:sameAs.
+#
+#  -------------------------------------------------------------------------
+#  PROVENANCE
+#  -------------------------------------------------------------------------
+#  cg:sourceClause and cg:sourcePage may be attached to any named node. Attach
+#  them wherever the source location is identifiable — they are the only way a
+#  reviewer can verify a fact without re-reading the document.
+###############################################################################
+
+@prefix cg:    <http://example.org/contractgraph#> .
+@prefix cgv:   <http://example.org/contractgraph/vocab#> .
+@prefix ex:    <http://example.org/contractgraph/extraction#> .   # output namespace
+@prefix owl:   <http://www.w3.org/2002/07/owl#> .
+@prefix rdf:   <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs:  <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix xsd:   <http://www.w3.org/2001/XMLSchema#> .
+@prefix skos:  <http://www.w3.org/2004/02/skos/core#> .
+
+<http://example.org/contractgraph>
+    a owl:Ontology ;
+    rdfs:label "ContractGraph ontology"@en ;
+    rdfs:comment "Ontology for ontology-grounded knowledge graph construction from contract documents. Taxonomy and disjointness in OWL, closed value lists in SKOS, all cardinality and completeness constraints in the accompanying SHACL shapes graph."@en .
+
+
+#################################################################
+#  1. Document layer
+#
+#  Subclasses are kept as classes (not as a kind-code) because the
+#  SHACL shapes differ per document type: a call-off must reference a
+#  framework, an amendment must reference what it amends. sh:targetClass
+#  is the natural hook for that.
+#
+#################################################################
+
+cg:Contract a owl:Class ;
+    rdfs:label "Contract"@en ;
+    rdfs:comment "Any contractual document that is the root of an extraction. Every other individual in the graph is reachable from a Contract."@en .
+
+cg:FrameworkAgreement a owl:Class ;
+    rdfs:subClassOf cg:Contract ;
+    rdfs:label "Framework agreement"@en ;
+    rdfs:comment "Establishes terms for future call-offs. Typically carries a capped budget (cgv:Cap) rather than a fixed price."@en .
+
+cg:StandaloneContract a owl:Class ;
+    rdfs:subClassOf cg:Contract ;
+    rdfs:label "Standalone contract"@en ;
+    rdfs:comment "A self-contained contract that neither draws on nor modifies another document."@en .
+
+cg:CallOff a owl:Class ;
+    rdfs:subClassOf cg:Contract ;
+    rdfs:label "Call-off"@en ;
+    rdfs:comment "Draws on a framework agreement. Expected to reference exactly one parent framework via cg:callsOff."@en .
+
+cg:Amendment a owl:Class ;
+    rdfs:subClassOf cg:Contract ;
+    rdfs:label "Amendment"@en ;
+    rdfs:comment "Modifies an existing contract. Extract only what the amendment itself states; do not restate the unchanged terms of the parent document."@en .
+
+cg:FulfilmentRecord a owl:Class ;
+    rdfs:subClassOf cg:Contract ;
+    rdfs:label "Fulfilment record"@en ;
+    rdfs:comment "Certifies that an obligation was performed. References the contract it discharges via cg:fulfils."@en .
+
+cg:OtherContract a owl:Class ;
+    rdfs:subClassOf cg:Contract ;
+    rdfs:label "Other contractual document"@en ;
+    rdfs:comment "Catch-all, so the extraction agent is never blocked by an unexpected document kind. Use it rather than forcing a poor fit; only the minimal Contract shapes apply."@en .
+
+[] a owl:AllDisjointClasses ;
+   owl:members ( cg:FrameworkAgreement cg:StandaloneContract cg:CallOff
+                 cg:Amendment cg:FulfilmentRecord cg:OtherContract ) .
+
+
+#################################################################
+#  2. Party layer
+#
+#  Three notions that are easy to conflate:
+#    Agent          the real-world company or person   (document-independent)
+#    PartyRole      how this document names it         (document-local)
+#    Representation who may act for that role, and in what capacity
+#
+#  Obligations always point at a PartyRole, never at an Agent, because a role
+#  is a position in this contract: the same company holds one role here and a
+#  different one in the next document.
+#################################################################
+
+cg:Agent a owl:Class ;
+    rdfs:label "Agent"@en ;
+    rdfs:comment "A real-world natural or legal person. Document-independent: this is the node that is linked across documents with owl:sameAs."@en .
+
+cg:LegalEntity a owl:Class ;
+    rdfs:subClassOf cg:Agent ;
+    rdfs:label "Legal entity"@en .
+
+cg:NaturalPerson a owl:Class ;
+    rdfs:subClassOf cg:Agent ;
+    rdfs:label "Natural person"@en .
+
+cg:LegalEntity owl:disjointWith cg:NaturalPerson .
+
+cg:PartyRole a owl:Class ;
+    rdfs:label "Party role"@en ;
+    rdfs:comment "The role an Agent plays in one specific contract. Keep cg:roleLabel verbatim in the source language; it is the string the rest of the document refers back to."@en .
+
+cg:Representation a owl:Class ;
+    rdfs:label "Representation"@en ;
+    rdfs:comment "Reified n-ary link: a natural person may act for a party role in a stated capacity. Usually found in the preamble. Distinct from a signature: representation is an authority, a signature is an act."@en .
+
+cg:Signature a owl:Class ;
+    rdfs:label "Signature"@en ;
+    rdfs:comment "One signing act, normally from the signature block. Its date is the usual anchor for relative deadlines (cgv:SignatureEvent)."@en .
+
+
+#################################################################
+#  3. Obligation layer
+#################################################################
+
+cg:Obligation a owl:Class ;
+    rdfs:label "Obligation"@en ;
+    rdfs:comment "Something one party owes another under the contract. One obligation per distinct duty; do not merge a delivery duty and its payment duty into one node, they have different obligors."@en .
+
+
+#################################################################
+#  4. Value objects
+#
+#  Both classes below are blank-node classes.
+#
+#################################################################
+
+cg:Consideration a owl:Class ;
+    rdfs:label "Consideration"@en ;
+    rdfs:comment "What is paid, in the form the contract states it. The variant is given by cg:considerationKind: cgv:Fixed uses amount and currency; cgv:Cap is an upper bound, not a committed amount; cgv:UnitRate additionally needs cg:unitOfMeasure; cgv:Formula stores the expression verbatim in cg:formulaText and carries no amount. Never evaluate a formula during extraction."@en .
+
+cg:TimePoint a owl:Class ;
+    rdfs:label "Time point"@en ;
+    rdfs:comment "A point in time as the contract states it, which is not always a date. The variant is given by cg:timeKind: cgv:Absolute uses cg:dateValue; cgv:Relative uses cg:offsetValue, cg:offsetUnit and cg:anchoredTo; cgv:Conditional uses cg:triggerText for an event whose own timing is not fixed; cgv:OpenEnded is an explicit assertion of indefiniteness and carries no further value."@en .
+
+
+#################################################################
+#  5. Object properties
+#
+#  Every relation is declared in one direction only, the direction the
+#  extraction naturally travels: from the container to what it contains.
+#  Inverses are omitted rather than declared, because an inverse states
+#  nothing new and doubles the triples an agent might emit.
+#################################################################
+
+# --- document to document -----------------------------------------------
+
+cg:relatesTo a owl:ObjectProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range cg:Contract ;
+    rdfs:label "relates to"@en ;
+    rdfs:comment "Generic link between documents. Use a subproperty when the relation is stated; use this one only when the document asserts a link without qualifying it."@en .
+
+cg:amends a owl:ObjectProperty ;
+    rdfs:subPropertyOf cg:relatesTo ;
+    rdfs:domain cg:Amendment ;
+    rdfs:range cg:Contract ;
+    rdfs:label "amends"@en .
+
+cg:callsOff a owl:ObjectProperty ;
+    rdfs:subPropertyOf cg:relatesTo ;
+    rdfs:domain cg:CallOff ;
+    rdfs:range cg:FrameworkAgreement ;
+    rdfs:label "calls off"@en .
+
+cg:fulfils a owl:ObjectProperty ;
+    rdfs:subPropertyOf cg:relatesTo ;
+    rdfs:domain cg:FulfilmentRecord ;
+    rdfs:range cg:Contract ;
+    rdfs:label "fulfils"@en .
+
+# --- document to party --------------------------------------------------
+
+cg:hasParty a owl:ObjectProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range cg:PartyRole ;
+    rdfs:label "has party"@en .
+
+cg:isPlayedBy a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:PartyRole ;
+    rdfs:range cg:Agent ;
+    rdfs:label "is played by"@en ;
+    rdfs:comment "Links the document-local role to the real-world agent. Exactly one agent per role."@en .
+
+cg:hasRepresentation a owl:ObjectProperty ;
+    rdfs:domain cg:PartyRole ;
+    rdfs:range cg:Representation ;
+    rdfs:label "has representation"@en .
+
+cg:performedBy a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Representation ;
+    rdfs:range cg:NaturalPerson ;
+    rdfs:label "performed by"@en .
+
+cg:hasSignature a owl:ObjectProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range cg:Signature ;
+    rdfs:label "has signature"@en .
+
+cg:signedBy a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Signature ;
+    rdfs:range cg:NaturalPerson ;
+    rdfs:label "signed by"@en .
+
+cg:signsOnBehalfOf a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Signature ;
+    rdfs:range cg:PartyRole ;
+    rdfs:label "signs on behalf of"@en .
+
+# --- document to obligation ---------------------------------------------
+
+cg:hasObligation a owl:ObjectProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range cg:Obligation ;
+    rdfs:label "has obligation"@en .
+
+cg:hasObligor a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Obligation ;
+    rdfs:range cg:PartyRole ;
+    rdfs:label "has obligor"@en ;
+    rdfs:comment "The role that owes performance. Exactly one; if a clause binds both parties, extract two obligations."@en .
+
+cg:hasObligee a owl:ObjectProperty ;
+    rdfs:domain cg:Obligation ;
+    rdfs:range cg:PartyRole ;
+    rdfs:label "has obligee"@en ;
+    rdfs:comment "The role owed performance. May be more than one."@en .
+
+# --- to value objects ---------------------------------------------------
+
+cg:hasConsideration a owl:ObjectProperty ;
+    rdfs:domain [ a owl:Class ; owl:unionOf ( cg:Contract cg:Obligation ) ] ;
+    rdfs:range cg:Consideration ;
+    rdfs:label "has consideration"@en ;
+    rdfs:comment "Attach to the obligation when the contract prices a specific duty; attach to the contract when it states an overall value or budget without tying it to one duty."@en .
+
+cg:hasDeadline a owl:ObjectProperty ;
+    rdfs:domain cg:Obligation ;
+    rdfs:range cg:TimePoint ;
+    rdfs:label "has deadline"@en .
+
+cg:hasEffectiveDate a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range cg:TimePoint ;
+    rdfs:label "has effective date"@en .
+
+cg:hasTermEnd a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range cg:TimePoint ;
+    rdfs:label "has term end"@en ;
+    rdfs:comment "For a term the contract declares indefinite, point at a cg:TimePoint with cgv:OpenEnded rather than leaving this absent. Absent means the document is silent."@en .
+
+cg:anchoredTo a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:TimePoint ;
+    rdfs:range skos:Concept ;
+    rdfs:label "anchored to"@en ;
+    rdfs:comment "The event a relative deadline is measured from. Values from cgv:AnchorEventScheme. Required when cg:timeKind is cgv:Relative."@en .
+
+
+#################################################################
+#  6. Datatype properties
+#################################################################
+
+# --- contract -----------------------------------------------------------
+
+cg:contractNumber a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range xsd:string ;
+    rdfs:label "contract number"@en ;
+    rdfs:comment "The identifier the document gives itself, verbatim."@en .
+
+cg:contractTitle a owl:DatatypeProperty ;
+    rdfs:domain cg:Contract ;
+    rdfs:range xsd:string ;
+    rdfs:label "contract title"@en .
+
+# --- party --------------------------------------------------------------
+
+cg:roleLabel a owl:DatatypeProperty ;
+    rdfs:domain cg:PartyRole ;
+    rdfs:range xsd:string ;
+    rdfs:label "role label"@en ;
+    rdfs:comment "The reference name the document uses for this party, verbatim and untranslated. This is the string later clauses refer back to."@en .
+
+cg:legalName a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Agent ;
+    rdfs:range xsd:string ;
+    rdfs:label "legal name"@en ;
+    rdfs:comment "Full name including the legal form, verbatim."@en .
+
+cg:shortName a owl:DatatypeProperty ;
+    rdfs:domain cg:Agent ;
+    rdfs:range xsd:string ;
+    rdfs:label "short name"@en ;
+    rdfs:comment "A defined abbreviation the document introduces for this agent, if any."@en .
+
+cg:registeredAddress a owl:DatatypeProperty ;
+    rdfs:domain cg:Agent ;
+    rdfs:range xsd:string ;
+    rdfs:label "registered address"@en .
+
+cg:taxIdentifier a owl:DatatypeProperty ;
+    rdfs:domain cg:Agent ;
+    rdfs:range xsd:string ;
+    rdfs:label "tax identifier"@en ;
+    rdfs:comment "Verbatim. Together with cg:registrationNumber this is what lets a later step resolve this mention to a canonical entity, so look for it deliberately."@en .
+
+cg:registrationNumber a owl:DatatypeProperty ;
+    rdfs:domain cg:Agent ;
+    rdfs:range xsd:string ;
+    rdfs:label "registration number"@en ;
+    rdfs:comment "Company register number, verbatim, in whatever national format the document uses."@en .
+
+cg:capacity a owl:DatatypeProperty ;
+    rdfs:domain cg:Representation ;
+    rdfs:range xsd:string ;
+    rdfs:label "capacity"@en ;
+    rdfs:comment "The capacity in which the person acts, verbatim, e.g. managing director, authorised signatory."@en .
+
+cg:signedOnDate a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Signature ;
+    rdfs:range xsd:date ;
+    rdfs:label "signed on date"@en .
+
+cg:signedAtPlace a owl:DatatypeProperty ;
+    rdfs:domain cg:Signature ;
+    rdfs:range xsd:string ;
+    rdfs:label "signed at place"@en .
+
+# --- obligation ---------------------------------------------------------
+
+cg:obligationSummary a owl:DatatypeProperty ;
+    rdfs:domain cg:Obligation ;
+    rdfs:range xsd:string ;
+    rdfs:label "obligation summary"@en ;
+    rdfs:comment "One sentence describing what is owed. The only property in this ontology where the agent writes its own words rather than copying; keep it factual and close to the clause."@en .
+
+cg:obligationKind a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Obligation ;
+    rdfs:range skos:Concept ;
+    rdfs:label "obligation kind"@en ;
+    rdfs:comment "Coarse classification for cross-contract querying. Values from cgv:ObligationKindScheme. Use cgv:OtherObligation rather than forcing a poor fit."@en .
+
+# --- consideration ------------------------------------------------------
+
+cg:considerationKind a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Consideration ;
+    rdfs:range skos:Concept ;
+    rdfs:label "consideration kind"@en ;
+    rdfs:comment "Values from cgv:ConsiderationKindScheme: cgv:Fixed, cgv:Cap, cgv:UnitRate, cgv:Formula."@en .
+
+cg:amountValue a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Consideration ;
+    rdfs:range xsd:decimal ;
+    rdfs:label "amount value"@en ;
+    rdfs:comment "Numeric value only. Strip thousands separators; do not convert currency; do not compute gross from net."@en .
+
+cg:currency a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Consideration ;
+    rdfs:range xsd:string ;
+    rdfs:label "currency"@en ;
+    rdfs:comment "ISO 4217 code."@en .
+
+cg:vatTreatment a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:Consideration ;
+    rdfs:range skos:Concept ;
+    rdfs:label "VAT treatment"@en ;
+    rdfs:comment "Values from cgv:VatTreatmentScheme. Assert only what the document states; if the amount is given without any VAT wording, omit this property rather than assuming net."@en .
+
+cg:unitOfMeasure a owl:DatatypeProperty ;
+    rdfs:domain cg:Consideration ;
+    rdfs:range xsd:string ;
+    rdfs:label "unit of measure"@en ;
+    rdfs:comment "The unit the rate applies to, verbatim, e.g. hour, day, item. Expected when cg:considerationKind is cgv:UnitRate."@en .
+
+cg:formulaText a owl:DatatypeProperty ;
+    rdfs:domain cg:Consideration ;
+    rdfs:range xsd:string ;
+    rdfs:label "formula text"@en ;
+    rdfs:comment "The pricing expression copied verbatim from the source. Expected when cg:considerationKind is cgv:Formula."@en .
+
+# --- time point ---------------------------------------------------------
+
+cg:timeKind a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:TimePoint ;
+    rdfs:range skos:Concept ;
+    rdfs:label "time kind"@en ;
+    rdfs:comment "Values from cgv:TimeKindScheme: cgv:Absolute, cgv:Relative, cgv:Conditional, cgv:OpenEnded."@en .
+
+cg:dateValue a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:TimePoint ;
+    rdfs:range xsd:date ;
+    rdfs:label "date value"@en ;
+    rdfs:comment "Expected when cg:timeKind is cgv:Absolute. If the document gives only a month and year, this is not an absolute date: use cgv:Conditional with cg:triggerText, or omit."@en .
+
+cg:offsetValue a owl:DatatypeProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:TimePoint ;
+    rdfs:range xsd:integer ;
+    rdfs:label "offset value"@en .
+
+cg:offsetUnit a owl:ObjectProperty , owl:FunctionalProperty ;
+    rdfs:domain cg:TimePoint ;
+    rdfs:range skos:Concept ;
+    rdfs:label "offset unit"@en ;
+    rdfs:comment "Values from cgv:OffsetUnitScheme. Note that cgv:BusinessDay and cgv:Day are legally different; preserve the distinction the document makes."@en .
+
+cg:triggerText a owl:DatatypeProperty ;
+    rdfs:domain cg:TimePoint ;
+    rdfs:range xsd:string ;
+    rdfs:label "trigger text"@en ;
+    rdfs:comment "The triggering condition, verbatim. Expected when cg:timeKind is cgv:Conditional."@en .
+
+
+#################################################################
+#  7. Provenance
+#
+#  Intentionally without rdfs:domain: attachable to any named node.
+#################################################################
+
+cg:sourceClause a owl:DatatypeProperty ;
+    rdfs:range xsd:string ;
+    rdfs:label "source clause"@en ;
+    rdfs:comment "Clause or section reference the fact was read from, verbatim, e.g. 3.1."@en .
+
+cg:sourcePage a owl:DatatypeProperty ;
+    rdfs:range xsd:integer ;
+    rdfs:label "source page"@en ;
+    rdfs:comment "1-based page of the source document."@en .
+
+
+#################################################################
+#  8. Controlled vocabularies
+#
+#  Every value list is closed by SHACL (sh:in), not by OWL. To extend a
+#  list, add a skos:Concept here and one entry to the corresponding
+#  sh:in list — no class, no disjointness axiom, no covering axiom.
+#################################################################
+
+cgv:ConsiderationKindScheme a skos:ConceptScheme ;
+    skos:prefLabel "Consideration kinds"@en .
+
+cgv:Fixed a skos:Concept ; skos:inScheme cgv:ConsiderationKindScheme ;
+    skos:prefLabel "Fixed price"@en ;
+    skos:definition "A committed amount."@en .
+cgv:Cap a skos:Concept ; skos:inScheme cgv:ConsiderationKindScheme ;
+    skos:prefLabel "Capped budget"@en ;
+    skos:definition "An upper bound that may not be reached, not a committed amount. Typical of framework agreements."@en .
+cgv:UnitRate a skos:Concept ; skos:inScheme cgv:ConsiderationKindScheme ;
+    skos:prefLabel "Unit rate"@en ;
+    skos:definition "An amount per unit of measure, e.g. an hourly rate."@en .
+cgv:Formula a skos:Concept ; skos:inScheme cgv:ConsiderationKindScheme ;
+    skos:prefLabel "Formula price"@en ;
+    skos:definition "A price defined by an expression rather than a number. Store the expression verbatim; never evaluate it."@en .
+
+
+cgv:VatTreatmentScheme a skos:ConceptScheme ;
+    skos:prefLabel "VAT treatments"@en .
+
+cgv:Net a skos:Concept ; skos:inScheme cgv:VatTreatmentScheme ;
+    skos:prefLabel "Net"@en ;
+    skos:definition "Amount stated exclusive of VAT."@en .
+cgv:Gross a skos:Concept ; skos:inScheme cgv:VatTreatmentScheme ;
+    skos:prefLabel "Gross"@en ;
+    skos:definition "Amount stated inclusive of VAT."@en .
+cgv:VatExempt a skos:Concept ; skos:inScheme cgv:VatTreatmentScheme ;
+    skos:prefLabel "VAT exempt"@en ;
+    skos:definition "The transaction is stated to be outside the scope of VAT or exempt from it."@en .
+cgv:ReverseCharge a skos:Concept ; skos:inScheme cgv:VatTreatmentScheme ;
+    skos:prefLabel "Reverse charge"@en ;
+    skos:definition "VAT is accounted for by the recipient."@en .
+
+
+cgv:TimeKindScheme a skos:ConceptScheme ;
+    skos:prefLabel "Time point kinds"@en .
+
+cgv:Absolute a skos:Concept ; skos:inScheme cgv:TimeKindScheme ;
+    skos:prefLabel "Absolute"@en ;
+    skos:definition "A calendar date stated in the document."@en .
+cgv:Relative a skos:Concept ; skos:inScheme cgv:TimeKindScheme ;
+    skos:prefLabel "Relative"@en ;
+    skos:definition "An offset measured from an anchor event, e.g. thirty days from signature."@en .
+cgv:Conditional a skos:Concept ; skos:inScheme cgv:TimeKindScheme ;
+    skos:prefLabel "Conditional"@en ;
+    skos:definition "Triggered by an event whose own timing is not fixed in the document."@en .
+cgv:OpenEnded a skos:Concept ; skos:inScheme cgv:TimeKindScheme ;
+    skos:prefLabel "Open ended"@en ;
+    skos:definition "An explicit assertion of indefiniteness. Use only when the document says so; it is not a substitute for a missing date."@en .
+
+
+cgv:OffsetUnitScheme a skos:ConceptScheme ;
+    skos:prefLabel "Offset units"@en .
+
+cgv:Day a skos:Concept ; skos:inScheme cgv:OffsetUnitScheme ;
+    skos:prefLabel "Calendar day"@en .
+cgv:BusinessDay a skos:Concept ; skos:inScheme cgv:OffsetUnitScheme ;
+    skos:prefLabel "Business day"@en ;
+    skos:definition "A working day. Legally distinct from a calendar day; preserve whichever the document states."@en .
+cgv:Week a skos:Concept ; skos:inScheme cgv:OffsetUnitScheme ;
+    skos:prefLabel "Week"@en .
+cgv:Month a skos:Concept ; skos:inScheme cgv:OffsetUnitScheme ;
+    skos:prefLabel "Month"@en .
+cgv:Year a skos:Concept ; skos:inScheme cgv:OffsetUnitScheme ;
+    skos:prefLabel "Year"@en .
+
+
+cgv:AnchorEventScheme a skos:ConceptScheme ;
+    skos:prefLabel "Anchor events"@en .
+
+cgv:SignatureEvent a skos:Concept ; skos:inScheme cgv:AnchorEventScheme ;
+    skos:prefLabel "Signature"@en ;
+    skos:definition "The date the contract was signed."@en .
+cgv:EffectiveDateEvent a skos:Concept ; skos:inScheme cgv:AnchorEventScheme ;
+    skos:prefLabel "Effective date"@en .
+cgv:DeliveryEvent a skos:Concept ; skos:inScheme cgv:AnchorEventScheme ;
+    skos:prefLabel "Delivery"@en ;
+    skos:definition "Performance or delivery of the subject matter, including its acceptance."@en .
+cgv:InvoiceEvent a skos:Concept ; skos:inScheme cgv:AnchorEventScheme ;
+    skos:prefLabel "Invoice"@en ;
+    skos:definition "Issue or receipt of an invoice."@en .
+
+
+cgv:ObligationKindScheme a skos:ConceptScheme ;
+    skos:prefLabel "Obligation kinds"@en .
+
+cgv:PaymentObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Payment"@en .
+cgv:DeliveryObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Delivery"@en ;
+    skos:definition "Supply of goods or of a defined work product."@en .
+cgv:ServiceObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Service"@en ;
+    skos:definition "Performance of an ongoing activity rather than delivery of a discrete result."@en .
+cgv:ConfidentialityObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Confidentiality"@en .
+cgv:ReportingObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Reporting"@en ;
+    skos:definition "A duty to inform, report or provide documentation."@en .
+cgv:WarrantyObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Warranty"@en ;
+    skos:definition "Warranty, guarantee or defect liability."@en .
+cgv:OtherObligation a skos:Concept ; skos:inScheme cgv:ObligationKindScheme ;
+    skos:prefLabel "Other"@en ;
+    skos:definition "Catch-all. Prefer it over forcing a poor fit."@en .
+
+
+###############################################################################
+#  APPENDIX — worked example of the expected output shape
+#  (illustrative, not part of the ontology)
+#
+#  ex:contract
+#      a cg:StandaloneContract ;
+#      cg:contractTitle "Service Agreement" ;
+#      cg:hasParty ex:role_client , ex:role_provider ;
+#      cg:hasObligation ex:oblig_service_fee ;
+#      cg:sourcePage 1 .
+#
+#  ex:role_client
+#      a cg:PartyRole ;
+#      cg:roleLabel "Client" ;
+#      cg:isPlayedBy ex:party_northwind_ltd .
+#
+#  ex:oblig_service_fee
+#      a cg:Obligation ;
+#      cg:obligationKind cgv:PaymentObligation ;
+#      cg:obligationSummary "The client pays the monthly service fee." ;
+#      cg:hasObligor ex:role_client ;
+#      cg:hasObligee ex:role_provider ;
+#      cg:hasConsideration [                  # blank node: value object
+#          a cg:Consideration ;
+#          cg:considerationKind cgv:Fixed ;
+#          cg:amountValue 4500 ;
+#          cg:currency "EUR" ;
+#          cg:vatTreatment cgv:Net
+#      ] ;
+#      cg:hasDeadline [                       # blank node: value object
+#          a cg:TimePoint ;
+#          cg:timeKind cgv:Relative ;
+#          cg:offsetValue 30 ;
+#          cg:offsetUnit cgv:Day ;
+#          cg:anchoredTo cgv:InvoiceEvent
+#      ] ;
+#      cg:sourceClause "5.2" ;
+#      cg:sourcePage 4 .
+###############################################################################
