@@ -180,29 +180,46 @@ Two documents name the same company. Only the first states its registration
 number:
 
 ```turtle
-# 01 · Master Services Agreement            # 02 · Call-off order
-ex:party_northwind a cg:LegalEntity ;       ex:party_northwind a cg:LegalEntity ;
-    cg:legalName "Northwind Logistics…" ;       cg:legalName "Northwind Logistics…" ;
-    cg:registeredAddress "Speicherstadt…" ;     cg:registeredAddress "Speicherstadt…" .
+# 01 · Master Services Agreement
+ex:party_northwind a cg:LegalEntity ;
+    cg:legalName "Northwind Logistics Group GmbH" ;
+    cg:registeredAddress "Speicherstadt 14, 20457 Hamburg, Germany" ;
     cg:registrationNumber "HRB 214887" .
+
+# 02 · Call-off order
+ex:party_northwind a cg:LegalEntity ;
+    cg:legalName "Northwind Logistics Group GmbH" ;
+    cg:registeredAddress "Speicherstadt 14, 20457 Hamburg, Germany" .
 ```
 
-| | URI after resolution | because |
-|---|---|---|
-| 01 | `data:agent/reg/hrb_214887` | a registration number is a global key, so any document stating it gets this URI |
-| 02 | `data:contract/ref/nw_co_2026_0148_03/agent/northwind_logistics_group_gmbh` | name and address are weaker evidence, so the URI is scoped to the contract |
-| 02 → 01 | `owl:sameAs` | exactly one company in the store matches on name and address |
+After resolution, relative to `https://example.org/contractgraph/data/`:
+
+```text
+01   agent/reg/hrb_214887
+     └─ a registration number is a global key: every document stating it lands here
+
+02   contract/ref/nw_co_2026_0148_03/agent/northwind_logistics_group_gmbh
+     └─ name and address are weaker evidence: the URI is scoped to the contract
+
+     owl:sameAs  agent/reg/hrb_214887
+     └─ exactly one company in the store matches on name and address
+```
 
 <p align="center">
   <img src="docs/figures/identity.svg" alt="The four URI shapes, and owl:sameAs links forming a star around the node minted from a registration number" width="720">
 </p>
 
-| Rule | Why |
-|---|---|
-| **One rule file decides identity:** [`schema/identity.yaml`](schema/identity.yaml), class by class, strongest evidence first | as data, identity policy can be reviewed, diffed and versioned, and no model can overrule it |
-| **One match links; more than one links nothing** | GraphDB reasons over `owl:sameAs`, so a wrong link would merge two companies in every query |
-| **Links form a star** around the URI minted from the registration number | otherwise a later document would see one company as several candidates |
-| **People stay document-scoped** | a name alone is weak evidence, and merging on it would put every namesake on one node |
+- **📏 One rule file decides identity.** [`schema/identity.yaml`](schema/identity.yaml)
+  lists, class by class and strongest first, which properties count as evidence.
+  Because it is data, identity policy can be reviewed, diffed and versioned, and no
+  model can overrule it.
+- **🎯 One match links; more than one links nothing.** GraphDB reasons over
+  `owl:sameAs`, so a wrong link would merge two companies in every query.
+- **⭐ Links form a star.** Every `owl:sameAs` points at the URI minted from the
+  registration number. Otherwise a later document would see one company as several
+  candidates.
+- **👤 People stay document-scoped.** A name alone is weak evidence, and merging on
+  it would put every namesake on one node.
 
 The full identity model is in [docs/resolution.md](docs/resolution.md).
 
