@@ -128,12 +128,19 @@ one Turtle file, and five tools for working on it:
 | `edit_extraction` | small changes, such as clearing a finding or adding a value found later |
 | `read_extraction` | recalls names already used, once earlier slices have left the context window |
 
-### 🧠 Memory lives in the file, not in the context
+### 🧠 The artefact is the memory, not the page reads
 
-A middleware removes older `read_pdf` results from the context and keeps only the
-two most recent. Anything the agent will need later therefore has to be written to
-the extraction already. That is also why the sweep exists: in contracts, a value
-often sits far from the clause it belongs to.
+After every slice it reads, the agent writes what it found into the extraction.
+The artefact is therefore a condensed record of everything read so far, and the
+raw page reads are no longer needed: a middleware removes older `read_pdf` results
+from the context and keeps only the two most recent.
+
+The agent's own write and edit calls stay in the conversation, but they are only a
+history of changes. To see the current state of the artefact, the agent fetches it
+with `read_extraction`, for example to reuse a name it minted earlier. What it
+knows about the document therefore lives in the artefact, not in PDF pages piling
+up in its context. When it needs to check the source again, it re-reads specific
+pages during the sweep.
 
 ### 🐢 Why Turtle and not JSON
 
